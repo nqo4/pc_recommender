@@ -1,0 +1,644 @@
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.navbar {
+  background: linear-gradient(135deg, #16213e 0%, #1a1a2e 100%);
+  padding: 1rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #0f3460;
+}
+
+.navbar-brand a {
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: #e94560;
+  text-decoration: none;
+}
+
+.navbar-links {
+  display: flex;
+  gap: 2rem;
+}
+
+.navbar-links a {
+  color: #eee;
+  text-decoration: none;
+  padding: 0.5rem 1rem;
+  border-radius: 5px;
+  transition: background-color 0.3s;
+}
+
+.navbar-links a:hover {
+  background-color: #0f3460;
+}
+
+.main-content {
+  flex: 1;
+  padding: 2rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.footer {
+  background: #16213e;
+  padding: 1rem;
+  text-align: center;
+  color: #888;
+}
+
+.footer p {
+  font-size: 0.9rem;
+}
+
+.page {
+  max-width: 900px;
+  margin: 0 auto;
+}
+
+.page h1 {
+  font-size: 2rem;
+  margin-bottom: 0.5rem;
+  color: #e94560;
+}
+
+.page > p {
+  color: #888;
+  margin-bottom: 2rem;
+}
+
+.build-form {
+  background: #16213e;
+  border-radius: 12px;
+  padding: 2rem;
+  overflow: visible;
+}
+
+.form-group {
+  margin-bottom: 1.5rem;
+  position: relative;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: #eee;
+  font-weight: bold;
+}
+
+.form-input,
+.form-select {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  border: 2px solid #0f3460;
+  border-radius: 8px;
+  background: #1a1a2e;
+  color: #eee;
+  transition: border-color 0.3s;
+}
+
+.form-input:focus,
+.form-select:focus {
+  outline: none;
+  border-color: #e94560;
+}
+
+.game-search-container {
+  position: relative;
+  z-index: 9999;
+  margin-bottom: 0;
+}
+
+.game-search-input {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  border: 2px solid #0f3460;
+  border-radius: 8px;
+  background: #1a1a2e;
+  color: #eee;
+  transition: border-color 0.3s;
+}
+
+.game-search-input:focus {
+  outline: none;
+  border-color: #e94560;
+}
+
+.search-results-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  background: #16213e;
+  border: 2px solid #e94560;
+  border-radius: 8px;
+  max-height: 400px;
+  overflow-y: auto;
+  z-index: 9999;
+  box-shadow: 0 8px 24px rgba(233, 69, 96, 0.3);
+}
+
+.search-result-item {
+  padding: 1rem;
+  border-bottom: 1px solid #0f3460;
+  cursor: pointer;
+  transition: background-color 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.search-result-item:last-child {
+  border-bottom: none;
+}
+
+.search-result-item:hover {
+  background-color: #0f3460;
+}
+
+.game-thumbnail {
+  width: 120px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.game-thumbnail-placeholder {
+  width: 120px;
+  height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f3460;
+  border-radius: 4px;
+  flex-shrink: 0;
+  font-size: 2rem;
+}
+
+.result-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.result-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.25rem;
+}
+
+.result-title {
+  font-weight: bold;
+  font-size: 1rem;
+  color: #eee;
+}
+
+.db-badge {
+  background: #e94560;
+  color: white;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 12px;
+  font-weight: bold;
+}
+
+.result-meta {
+  font-size: 0.85rem;
+  color: #888;
+}
+
+.result-platform {
+  font-size: 0.85rem;
+  color: #888;
+}
+
+.selected-games {
+  margin-top: 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.selected-game {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: rgba(233, 69, 96, 0.2);
+  border: 1px solid #e94560;
+  padding: 0.5rem 1rem;
+  border-radius: 20px;
+}
+
+.selected-game span {
+  font-size: 0.9rem;
+}
+
+.selected-game button {
+  background: none;
+  border: none;
+  color: #e94560;
+  cursor: pointer;
+  font-size: 1.2rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.selected-game button:hover {
+  color: #ff6b6b;
+}
+
+.submit-button {
+  width: 100%;
+  padding: 1rem;
+  font-size: 1.1rem;
+  background: #e94560;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background-color 0.3s, transform 0.2s;
+}
+
+.submit-button:hover:not(:disabled) {
+  background: #d63651;
+  transform: translateY(-2px);
+}
+
+.submit-button:disabled {
+  background: #666;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.error {
+  background: rgba(255, 82, 82, 0.1);
+  border: 1px solid #ff5252;
+  color: #ff5252;
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+.success {
+  background: rgba(76, 175, 80, 0.1);
+  border: 1px solid #4caf50;
+  color: #4caf50;
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+.build-result {
+  margin-top: 2rem;
+}
+
+.result-section {
+  background: #16213e;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+}
+
+.result-section h3 {
+  font-size: 1.2rem;
+  margin-bottom: 1rem;
+  color: #e94560;
+}
+
+.parts-list {
+  list-style: none;
+}
+
+.part-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 1rem;
+  border-radius: 8px;
+  margin-bottom: 0.5rem;
+}
+
+.part-price {
+  color: #4caf50;
+  font-weight: bold;
+}
+
+.total-price {
+  font-size: 1.5rem;
+  color: #4caf50;
+  font-weight: bold;
+}
+
+.loading {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.search-loading {
+  position: absolute;
+  right: 1rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #888;
+  font-size: 0.9rem;
+}
+
+.radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.radio-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid #0f3460;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.radio-label:hover {
+  border-color: #e94560;
+}
+
+.radio-label input[type="radio"] {
+  width: auto;
+  margin: 0;
+  accent-color: #e94560;
+}
+
+.radio-label.selected {
+  border-color: #e94560;
+  background: rgba(233, 69, 96, 0.1);
+}
+
+.radio-label.selected input[type="radio"] {
+  accent-color: #e94560;
+}
+
+/* 벤치마크 비교 페이지 스타일 */
+.benchmark-comparison {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.type-selector {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+
+.type-btn {
+  flex: 1;
+  max-width: 200px;
+  padding: 1rem;
+  font-size: 1.1rem;
+  background: #16213e;
+  color: #eee;
+  border: 2px solid #0f3460;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.type-btn:hover {
+  border-color: #e94560;
+}
+
+.type-btn.active {
+  background: #e94560;
+  border-color: #e94560;
+  color: white;
+}
+
+.part-selector {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+
+.part-select-group h3 {
+  font-size: 1.2rem;
+  margin-bottom: 1rem;
+  color: #e94560;
+}
+
+.part-select-group select {
+  width: 100%;
+  padding: 0.75rem;
+  font-size: 1rem;
+  background: #16213e;
+  color: #eee;
+  border: 2px solid #0f3460;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.part-select-group select:focus {
+  outline: none;
+  border-color: #e94560;
+}
+
+.compare-btn {
+  width: 100%;
+  padding: 1rem;
+  font-size: 1.1rem;
+  background: #e94560;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  transition: background-color 0.3s;
+}
+
+.compare-btn:hover {
+  background: #d63651;
+}
+
+.compare-btn:disabled {
+  background: #666;
+  cursor: not-allowed;
+}
+
+.comparison-result {
+  background: #16213e;
+  border-radius: 12px;
+  padding: 2rem;
+  margin-top: 2rem;
+}
+
+.comparison-result h2 {
+  font-size: 1.5rem;
+  margin-bottom: 1.5rem;
+  color: #e94560;
+}
+
+.part-comparison {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+
+.part-card {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.part-card h3 {
+  font-size: 1.1rem;
+  margin-bottom: 1rem;
+  color: #eee;
+}
+
+.part-name {
+  font-size: 1.2rem;
+  font-weight: bold;
+  color: #e94560;
+  margin-bottom: 0.5rem;
+}
+
+.part-manufacturer {
+  color: #888;
+  margin-bottom: 1rem;
+}
+
+.benchmark-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.benchmark-table th,
+.benchmark-table td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #0f3460;
+}
+
+.benchmark-table th {
+  color: #e94560;
+  font-weight: bold;
+}
+
+.benchmark-table td {
+  color: #eee;
+}
+
+.benchmark-bar {
+  height: 8px;
+  background: #0f3460;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-top: 0.5rem;
+}
+
+.benchmark-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #e94560, #ff6b6b);
+  border-radius: 4px;
+  transition: width 0.5s ease;
+}
+
+.winner-section {
+  text-align: center;
+  padding: 1.5rem;
+  background: rgba(233, 69, 96, 0.1);
+  border-radius: 8px;
+  margin-bottom: 2rem;
+}
+
+.winner-title {
+  font-size: 1.3rem;
+  font-weight: bold;
+  color: #e94560;
+  margin-bottom: 0.5rem;
+}
+
+.winner-counts {
+  color: #888;
+}
+
+.detail-view {
+  background: #16213e;
+  border-radius: 12px;
+  padding: 2rem;
+  margin-top: 2rem;
+}
+
+.detail-view h2 {
+  font-size: 1.5rem;
+  margin-bottom: 1.5rem;
+  color: #e94560;
+}
+
+.detail-benchmarks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.5rem;
+}
+
+.benchmark-item {
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  padding: 1.5rem;
+}
+
+.benchmark-item-label {
+  font-size: 0.9rem;
+  color: #888;
+  margin-bottom: 0.5rem;
+}
+
+.benchmark-item-value {
+  font-size: 1.5rem;
+  font-weight: bold;
+  color: #e94560;
+  margin-bottom: 0.5rem;
+}
+
+.benchmark-item-desc {
+  font-size: 0.85rem;
+  color: #666;
+}
+
+.view-detail-btn {
+  padding: 0.5rem 1rem;
+  font-size: 0.9rem;
+  background: #0f3460;
+  color: #eee;
+  border: 2px solid #0f3460;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s;
+  margin-top: 1rem;
+}
+
+.view-detail-btn:hover {
+  border-color: #e94560;
+  color: #e94560;
+}
+
+.no-selection {
+  text-align: center;
+  padding: 3rem;
+  color: #888;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+}
