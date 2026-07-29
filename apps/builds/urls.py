@@ -12,11 +12,23 @@ urlpatterns = [
     path("builds", views.BuildCreateView.as_view(), name="build-create"),
     path("builds/", views.BuildCreateView.as_view(), name="build-create-slash"),
 
+    # [신설] 보유 부품 기반 견적(부분 업그레이드)
+    path("builds/from-owned-parts/resolve", views.OwnedPartsResolveView.as_view(), name="owned-parts-resolve"),
+    path("builds/from-owned-parts/resolve/", views.OwnedPartsResolveView.as_view(), name="owned-parts-resolve-slash"),
+    path("builds/from-owned-parts/scrape", views.OwnedPartsScrapeView.as_view(), name="owned-parts-scrape"),
+    path("builds/from-owned-parts/scrape/", views.OwnedPartsScrapeView.as_view(), name="owned-parts-scrape-slash"),
+    path("builds/from-owned-parts/confirm", views.OwnedPartsConfirmView.as_view(), name="owned-parts-confirm"),
+    path("builds/from-owned-parts/confirm/", views.OwnedPartsConfirmView.as_view(), name="owned-parts-confirm-slash"),
+
     path("builds/<int:build_id>", views.BuildDetailView.as_view(), name="build-detail"),
     path("builds/<int:build_id>/", views.BuildDetailView.as_view(), name="build-detail-slash"),
 
     path("builds/<int:build_id>/history", views.BuildHistoryView.as_view(), name="build-history"),
     path("builds/<int:build_id>/history/", views.BuildHistoryView.as_view(), name="build-history-slash"),
+
+    # [v3.0 신설, SFR-007] 최소 견적/예산 내 최대 견적 카드 선택
+    path("builds/<int:build_id>/select-quote", views.SelectQuoteView.as_view(), name="build-select-quote"),
+    path("builds/<int:build_id>/select-quote/", views.SelectQuoteView.as_view(), name="build-select-quote-slash"),
 
     path("builds/<int:build_id>/branch-a/add-budget", views.BranchAAddBudgetView.as_view(), name="branch-a-add-budget"),
     path("builds/<int:build_id>/branch-a/add-budget/", views.BranchAAddBudgetView.as_view(), name="branch-a-add-budget-slash"),
@@ -38,4 +50,6 @@ urlpatterns = [
 
     path("builds/<int:build_id>/finalize", views.BuildFinalizeView.as_view(), name="build-finalize"),
     path("builds/<int:build_id>/finalize/", views.BuildFinalizeView.as_view(), name="build-finalize-slash"),
+    path("builds/<int:build_id>/ai-review/apply", views.BuildAIReviewApplyView.as_view(), name="build-ai-review-apply"),
+    path("builds/<int:build_id>/ai-review/apply/", views.BuildAIReviewApplyView.as_view(), name="build-ai-review-apply-slash"),
 ]

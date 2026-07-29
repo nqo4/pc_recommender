@@ -117,29 +117,23 @@ class Command(BaseCommand):
                           price_krw=28000, price_source="danawa", price_updated_at=now),
         )
 
-        case_a, _ = PartCase.objects.update_or_create(
-            name="미들타워 A",
-            defaults=dict(supported_form_factors=["ATX", "M-ATX", "ITX"],
-                          max_gpu_length_mm=340, max_cooler_height_mm=170, max_psu_length_mm=180,
-                          supported_radiator_sizes_mm=[240, 280, 360],
-                          placement_tags=["책상 위", "상관없음"], has_rgb_panel=True,
-                          price_krw=89000, price_source="naver_shopping", price_updated_at=now),
-        )
+case_a, _ = PartCase.objects.update_or_create(
+    name="미들타워 A",
+    defaults=dict(
+        case_size="middle_tower",  # ← 추가
+        supported_form_factors=["ATX", "M-ATX", "ITX"],
+        max_gpu_length_mm=340, max_cooler_height_mm=170, max_psu_length_mm=180,
+        supported_radiator_sizes_mm=[240, 280, 360],
+        placement_tags=["책상 위", "상관없음"], has_rgb_panel=True,
+        price_krw=89000, price_source="naver_shopping", price_updated_at=now,
+    ),
+)
 
         game, _ = Game.objects.update_or_create(
             steam_app_id="1245620", defaults=dict(title="ELDEN RING")
         )
 
-        GameRequirement.objects.update_or_create(
-            game=game, spec_tier="minimum",
-            defaults=dict(
-                cpu_text_raw="Intel Core i5-8400 or AMD Ryzen 5 2600",
-                gpu_text_raw="NVIDIA GTX 1060 3GB or AMD RX 580 4GB",
-                matched_cpu=cpu_5600, matched_gpu=gpu_5060,
-                ram_gb_required=8, storage_gb_required=60,
-                match_status="matched", match_confidence="0.900",
-            ),
-        )
+        # 최소사양 폐기(2026.07) — 추천사양 GameRequirement만 시딩한다.
         GameRequirement.objects.update_or_create(
             game=game, spec_tier="recommended",
             defaults=dict(

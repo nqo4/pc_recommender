@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Game, GameRequirement
+from .models import Game, GameRequirement, UsageProfile
 
 # Steam은 app_id만 있으면 항상 이 규칙으로 헤더 이미지에 접근할 수 있어(추가 API 호출 불필요),
 # 저장된 값이 비어있을 때만 이 템플릿으로 대체한다.
@@ -15,7 +15,7 @@ class GameSearchResultSerializer(serializers.ModelSerializer):
     `platforms: {windows, mac, linux}` 형태를 기대하고 있어서 그 모양대로 내려준다.
     """
 
-    game_id = serializers.IntegerField(source="id")
+    game_id = serializers.IntegerField(source="id", allow_null=True)
     image_url = serializers.SerializerMethodField()
     header_image = serializers.SerializerMethodField()
     platforms = serializers.SerializerMethodField()
@@ -45,3 +45,11 @@ class GameRequirementSerializer(serializers.ModelSerializer):
             "id", "spec_tier", "os_text", "matched_cpu", "matched_gpu",
             "ram_gb_required", "storage_gb_required", "match_status", "match_confidence",
         ]
+
+
+class UsageProfileSerializer(serializers.ModelSerializer):
+    """[v3.0 신설] 기능2/기능5-2: PC 용도(목적) 목록 응답."""
+
+    class Meta:
+        model = UsageProfile
+        fields = ["id", "code", "display_name", "description"]

@@ -43,11 +43,14 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="찾은 것들의 price_krw를 NULL로 초기화")
         parser.add_argument("--resync", action="store_true", help="--reset과 같이 써서 초기화 후 바로 재조회 시도")
+        parser.add_argument("--category", type=str, choices=_CATEGORY_MODELS.keys(), help="특정 카테고리만")
 
     def handle(self, *args, **options):
         total_found = total_reset = total_resynced = 0
 
-        for category, model in _CATEGORY_MODELS.items():
+        categories = [options["category"]] if options["category"] else list(_CATEGORY_MODELS.keys())
+        for category in categories:
+            model = _CATEGORY_MODELS[category]
             min_price = MIN_REASONABLE_PRICE_KRW[category]
             filters = {"price_krw__isnull": False, "price_krw__lt": min_price}
             # is_mobile 필드는 CPU/GPU에만 있다(노트북/스마트폰AP/가상CPU 등 배제 대상).

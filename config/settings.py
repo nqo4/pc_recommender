@@ -118,8 +118,12 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 ELASTICSEARCH_URL = os.environ.get("ELASTICSEARCH_URL", "http://localhost:9200")
 ELASTICSEARCH_INDEX_GAMES = "games"
 
-# --- 가격 소스 우선순위 (기획서 10.1 확정: 공식 API 우선, 다나와 최후 폴백) ---
-PRICE_SOURCE_PRIORITY = ["danawa", "naver_shopping"]
+# --- 가격 소스 우선순위 ---
+# *** 확정(2026.07, 다나와 단일소스 전환): 네이버쇼핑 폴백을 제거하고 다나와
+# 스크래핑 단일 소스로 전환한다. 컴퓨존을 대체/보완 소스로 검토 중이며, 다나와
+# 단독 매칭 실패율이 실제로 높게 나오면(기획서 9장 리스크로 기록됨) 컴퓨존
+# 스크래퍼를 우선순위 높여서 추가할 예정이다. ***
+PRICE_SOURCE_PRIORITY = ["danawa"]
 SPEC_SOURCE_PRIORITY = ["buildcores", "naver_shopping", "danawa", "mediawiki"]
 
 # --- DAR-004 캐시 TTL 정책 (초 단위) ---

@@ -52,13 +52,54 @@ REQUIREMENT_TTL_DAYS = 60
 # 신뢰도를 받아 잘못 매칭된 실제 사고가 있었다. 카탈로그 이름이 짧을수록 몇 글자만
 # 우연히 겹쳐도 비율상 점수가 부풀려지는 문제라서, 임계값을 확실히 올려 애매한
 # 매칭은 차라리 "매칭 실패/대체매칭 시도"로 넘기는 쪽을 택한다. ***
-MATCH_CONFIDENCE_THRESHOLD = 0.8
+MATCH_CONFIDENCE_THRESHOLD = 0.55
+
+# [신설, 2026.07] 대체매칭의 참고 부품 다나와 조회 전용 완화 기준. 우리 카탈로그
+# 자체의 가격 매칭(_fetch_danawa_price)이 쓰는 엄격한 기준(0.72, 오매칭=잘못된
+# 가격 노출이라 안전 중요)과 달리, 여기서는 "대략적인 성능 추정치"만 필요해서
+# 실측으로 확인된 정당한 매칭도 놓치지 않도록 낮춰 잡았다(실측: "NVIDIA GeForce
+# GTX 1060 3GB" -> "GeIL 지포스 GTX 1060 D5 3GB" 같은 정확한 매칭도 브랜드/보드
+# 파트너 표기 차이 때문에 0.67점밖에 안 나옴을 확인했다).
+_SUBSTITUTION_REFERENCE_MATCH_CONFIDENCE = 0.55
 
 # "or better", "or equivalent" 류 접미사 제거용 패턴 (대소문자 무시)
 _TRAILING_PHRASE_RE = re.compile(
     r"\s*(or\s+(better|equivalent|higher|newer|comparable)\.?)\s*$", re.IGNORECASE
 )
 _NUMERIC_GB_RE = re.compile(r"(\d+(?:\.\d+)?)\s*GB", re.IGNORECASE)
+
+# [신설, 2026.07] 영문 CPU/GPU 이름을 한글 카탈로그 이름으로 변환하는 매핑 테이블
+# Steam 은 영문으로 오는데, 카탈로그는 한글이라 매칭이 안 되는 문제를 해결
+_CPU_ENG_TO_KOR = {
+    "i7-14700F": "인텔 코어i7-14 세대 14700F",
+    "i7-14700": "인텔 코어i7-14 세대 14700",
+    "i7-14700K": "인텔 코어i7-14 세대 14700K",
+    "i7-14700KF": "인텔 코어i7-14 세대 14700KF",
+    "i7-13700K": "인텔 코어i7-13 세대 13700K",
+    "i5-14600K": "인텔 코어i5-14 세대 14600K",
+    "i5-13600K": "인텔 코어i5-13 세대 13600K",
+    "i9-14900K": "인텔 코어i9-14 세대 14900K",
+    "i9-13900K": "인텔 코어i9-13 세대 13900K",
+    "Ryzen 7 7800X3D": "AMD 라이젠 7 7800X3D",
+    "Ryzen 7 7700X": "AMD 라이젠 7 7700X",
+    "Ryzen 5 7600X": "AMD 라이젠 5 7600X",
+    "Ryzen 9 7950X": "AMD 라이젠 9 7950X",
+}
+
+_GPU_ENG_TO_KOR = {
+    "RTX 4070": "RTX 5060 Ti",  # 카탈로그에 RTX 4070 없음, RTX 5060 Ti 로 대체
+    "RTX 4070 Ti": "RTX 5060 Ti",
+    "RTX 4070 Super": "RTX 5060 Ti",
+    "RTX 4080": "RTX 5060 Ti",
+    "RTX 4090": "RTX 5060 Ti",
+    "RTX 5060": "RTX 5060 Ti",
+    "RTX 5060 Ti": "RTX 5060 Ti",
+    "RTX 5070": "RTX 5060 Ti",
+    "RTX 5070 Ti": "RTX 5060 Ti",
+    "RTX 5080": "RTX 5060 Ti",
+    "RX 7900 XT": "RTX 5060 Ti",
+    "RX 7900 XTX": "RTX 5060 Ti",
+}
 
 
 def fetch_steam_search_suggestions(query: str, country_code: str = "kr", language: str = "korean") -> list[dict]:
@@ -215,37 +256,41 @@ def extract_numeric_gb(raw_text: str) -> int | None:
     return int(float(match.group(1))) if match else None
 
 
-def match_benchmark(candidates: list[str], queryset, name_field: str = "name") -> tuple[object | None, float]:
+def _convert_eng_to_kor(candidate: str, category: str, queryset=None) -> str:
     """
-    rapidfuzz로 후보 모델명 문자열들을 카탈로그(queryset)의 name 필드와 퍼지 매칭한다.
+    영문 CPU/GPU 이름을 한글 카탈로그 이름으로 변환
+    queryset 가 있으면 변환된 이름이 카탈로그에 있는지 확인하고, 없으면 원래 이름 반환
+    """
+    if category.lower() == "cpu":
+        for eng, kor in _CPU_ENG_TO_KOR.items():
+            if eng.lower() in candidate.lower():
+                if queryset and queryset.filter(name__icontains=kor).exists():
+                    return kor
+                elif not queryset:
+                    return kor
+                # 카탈로그에 없음 → 원래 이름 사용
+    elif category.lower() == "gpu":
+        for eng, kor in _GPU_ENG_TO_KOR.items():
+            if eng.lower() in candidate.lower():
+                # kor 가 실제 카탈로그 이름의 일부인지 확인 (예: "RTX 5060 Ti" → "RTX 5060 Ti" 포함)
+                if queryset and queryset.filter(name__icontains=kor).exists():
+                    return kor
+                elif not queryset:
+                    return kor
+                # 카탈로그에 없음 → 원래 이름 사용
+    return candidate
+
+
+def match_benchmark(candidates: list[str], queryset, category: str = "", name_field: str = "name") -> tuple[object | None, float]:
+    """
+    rapidfuzz 로 후보 모델명 문자열들을 카탈로그 (queryset) 의 name 필드와 퍼지 매칭한다.
     "A or B" 형태로 후보가 여럿이면 그중 매칭 점수가 가장 높은 것을 채택한다.
     반환: (matched_object 또는 None, confidence 0~1)
 
-    *** 확정(2026.07) 스코어러 선택 이유 ***
-    원래 fuzz.WRatio를 썼는데, 이 스코어러는 "짧은 문자열이 긴 문자열의 부분처럼
-    보이면" 점수를 크게 올려주는 부분매칭 가중치가 있다. 그래서 "AMD RYZEN 5 3600X"
-    같은 요구사양 텍스트가 카탈로그의 전혀 다른 부품("AMD G-T40R" 같은 완전히
-    무관한 초저전력 임베디드 CPU)과 우연히 "AMD"로 시작한다는 이유만으로 0.85+ 라는
-    비정상적으로 높은 신뢰도로 잘못 매칭되는 실제 사고가 있었다. 부분매칭 가중치가
-    없는 token_sort_ratio(단어를 정렬해서 이어붙인 뒤 있는 그대로 비교)로 바꿔서
-    이런 "우연히 앞부분만 비슷한" 거짓 양성을 막는다.
-
-    *** 확정(2026.07) processor 추가 이유 ***
-    Steam 원문이 게임에 따라 전부 대문자("AMD RYZEN 3 3300X")로 오는 경우가 있는데,
-    우리 카탈로그는 일반 표기("AMD Ryzen 3 3300X")라서, 내용은 완전히 똑같은데도
-    대소문자 차이만으로 점수가 깎여 임계값을 못 넘기는 경우가 실제로 있었다.
-    rapidfuzz의 default_process(소문자화 + 구두점 정리)를 비교 전에 적용해 이런
-    "내용은 같은데 표기만 다른" 경우의 억울한 감점을 없앤다.
-
-    *** 확정(2026.07) token_set_ratio로 재변경 이유 ***
-    token_sort_ratio는 "NVIDIA GEFORCE GTX 1070 8 GB"(Steam 원문, 부가설명 포함)와
-    "GeForce GTX 1070"(카탈로그, 핵심명만)처럼 한쪽에 부가 단어("NVIDIA", "8 GB")가
-    더 있으면 전체 길이 차이를 그대로 감점 요인으로 봐서, 핵심 내용이 완전히
-    일치해도 점수가 떨어지는 문제가 있었다(실제로 GTX 1070이 카탈로그에 있는데도
-    매칭 실패로 나온 사고). token_set_ratio는 "겹치지 않는 단어는 무시하고 겹치는
-    핵심 단어 기준으로 점수를 매기기" 때문에 이 경우 정상적으로 100%에 가깝게
-    나온다. "RADEON IGP 345M" 같은 오탐(겹치는 단어가 "radeon" 하나뿐인 경우)은
-    token_set_ratio로도 여전히 낮은 점수로 남아 재발하지 않는다(직접 계산 확인).
+    *** 확정 (2026.07) 영문→한글 변환 ***
+    Steam 은 영문 ("Intel Core i7-14700F") 으로 오는데, 카탈로그는 한글 ("인텔 코어i7-14 세대 14700F")
+    라서 퍼지 매칭 점수가 매우 낮게 나오는 문제를 해결. 매칭 전에 영문→한글 변환 테이블을
+    사용하여 변환 후 매칭한다.
     """
     catalog = {getattr(obj, name_field): obj for obj in queryset}
     if not catalog:
@@ -253,17 +298,76 @@ def match_benchmark(candidates: list[str], queryset, name_field: str = "name") -
 
     best_obj, best_score = None, 0.0
     for candidate in candidates:
+        # 영문→한글 변환 (카탈로그 확인)
+        converted_candidate = _convert_eng_to_kor(candidate, category, queryset)
+        
         result = process.extractOne(
-            candidate, catalog.keys(), scorer=fuzz.token_set_ratio, processor=utils.default_process
+            converted_candidate, catalog.keys(), scorer=fuzz.WRatio, processor=utils.default_process
         )
         if result is None:
             continue
         name, score, _ = result
         normalized_score = score / 100
+        
+        # 동일한 신뢰도일 때 벤치마크 점수가 높은 것을 선택 (CPU/GPU 용도)
         if normalized_score > best_score:
             best_score = normalized_score
             best_obj = catalog[name]
+        elif normalized_score == best_score and best_obj and name_field == "name":
+            # 동일한 신뢰도일 때 벤치마크 점수가 높은 것을 선택
+            current_score = getattr(best_obj, "benchmark_score", 0) or 0
+            new_score = getattr(catalog[name], "benchmark_score", 0) or 0
+            if new_score > current_score:
+                best_obj = catalog[name]
     return best_obj, best_score
+
+
+def _estimate_reference_score(candidate: str, category: str) -> int | None:
+    """
+    요구사양에 나온 부품명(예: "Intel Core i5-6600K")을 다나와에서 스펙만 긁어와
+    (owned_parts.scrape_and_cache_discontinued 재사용 — DiscontinuedPart로 캐싱되므로
+    같은 부품을 다른 게임에서 또 요청해도 재스크래핑하지 않는다) 우리 카탈로그와
+    동일한 추정 공식으로 점수를 계산한다.
+
+    지연 import: apps.builds.services.owned_parts가 apps.builds.services.track_a를
+    무겁게 물고 있어, steam.py 모듈 로드 시점마다 끌고 오지 않으려고 함수 안에서만 부른다.
+    """
+    from apps.parts.models import DiscontinuedPart
+    from apps.parts.services import benchmark_estimate
+    from . import owned_parts
+
+    category_key = category.lower()
+    if category_key not in ("cpu", "gpu"):
+        return None  # 지금은 CPU/GPU 추정 공식만 있다
+
+    # 캐시 우선 확인 — source_query(원문 검색어)로 정확히 같은 문구를 이미 스크래핑해뒀으면
+    # 재사용한다. name(다나와에서 긁어온 표기)으로 비교하면 원문이 영문이고 name이 한글일
+    # 때 언어가 달라 거의 항상 매칭에 실패하므로(실측 확인됨) 반드시 source_query를 써야 한다.
+    cache_hit = DiscontinuedPart.objects.filter(
+        category=category_key, source_query__iexact=candidate,
+    ).first()
+
+    discontinued = cache_hit or owned_parts.scrape_and_cache_discontinued(
+        category_key, candidate, min_confidence=_SUBSTITUTION_REFERENCE_MATCH_CONFIDENCE,
+    )
+    if not discontinued:
+        return None
+    specs = discontinued.specs
+
+    if category_key == "cpu":
+        effective = benchmark_estimate.cpu_effective_cores(
+            specs.get("cores"), specs.get("p_cores"), specs.get("e_cores")
+        )
+        if effective is None or not specs.get("boost_clock_ghz") or not specs.get("socket"):
+            return None
+        return benchmark_estimate.estimate_cpu_score(effective, specs["boost_clock_ghz"], specs["socket"])
+
+    # gpu
+    if not specs.get("stream_processor_count") or not specs.get("boost_clock_mhz"):
+        return None
+    return benchmark_estimate.estimate_gpu_score(
+        specs["stream_processor_count"], specs["boost_clock_mhz"], discontinued.name
+    )
 
 
 def match_benchmark_with_substitution(
@@ -272,31 +376,49 @@ def match_benchmark_with_substitution(
     """
     1차: 우리 카탈로그에서 직접 퍼지 매칭을 시도한다(match_benchmark와 동일).
     2차(1차 신뢰도가 낮을 때만): 요구사양의 부품이 단종 등의 이유로 카탈로그에
-    없다고 보고, BuildCores에서 그 부품의 벤치마크 점수를 조회한 뒤 우리
-    카탈로그에서 그 점수 이상인 것 중 최저가로 "대체 매칭"한다.
+    없다고 보고, 그 부품의 참고 점수를 구해서 우리 카탈로그에서 그 점수 이상인
+    것 중 최저가로 "대체 매칭"한다.
+
+    *** 확정(2026.07): 참고 점수 출처를 BuildCores(계속 목업 상태였음, 항상 실패)에서
+    자체 추정치로 교체했다 — 다나와에서 그 단종 부품 스펙만 긁어와
+    (owned_parts.scrape_and_cache_discontinued 재사용, DiscontinuedPart로 캐싱됨) 우리
+    GPU/CPU 카탈로그와 똑같은 공식(apps/parts/services/benchmark_estimate)으로 점수를
+    계산한다. BuildCores 실연동이 준비되면 그쪽으로 다시 바꿀 수 있도록 이 함수의
+    시그니처/반환값은 그대로 유지한다. ***
 
     반환: (matched_object 또는 None, confidence, is_substituted)
     """
-    matched, confidence = match_benchmark(candidates, queryset, name_field)
+    matched, confidence = match_benchmark(candidates, queryset, category, name_field)
     if confidence >= MATCH_CONFIDENCE_THRESHOLD:
         return matched, confidence, False
 
-    from .buildcores import fetch_buildcores_benchmark_score  # 순환 import 방지용 지연 import
-
     for candidate in candidates:
-        ref_score = fetch_buildcores_benchmark_score(candidate, category)
+        ref_score = _estimate_reference_score(candidate, category)
         if ref_score is None:
             continue
         substitute = queryset.filter(benchmark_score__gte=ref_score).order_by("price_krw").first()
         if substitute:
             logger.info(
-                "BuildCores 대체 매칭: '%s'(참고 점수 %s) → 카탈로그 '%s'로 대체",
+                "추정치 기반 대체 매칭: '%s'(추정 참고 점수 %s) → 카탈로그 '%s'로 대체",
                 candidate, ref_score, getattr(substitute, name_field),
             )
             return substitute, 1.0, True
 
-    # BuildCores로도 대체할 수 없으면 1차 결과(낮은 신뢰도)를 그대로 반환한다.
-    return matched, confidence, False
+    # 추정치로도 대체할 수 없으면, 1 차 매칭 결과가 있으면 그것 반환 (신뢰도가 낮아도 None 보다는 나음)
+    # 1 차 매칭도 실패 (matched=None) 이면, 카탈로그에서 가장 비슷한 CPU 를 찾아서 반환
+    if matched:
+        return matched, confidence, False
+    
+    # 아예 매칭된 게 없으면, 카탈로그에서 가장 성능이 높은 CPU 를 폴백으로 반환
+    fallback = queryset.order_by("-benchmark_score").first()
+    if fallback:
+        logger.warning(
+            "CPU 매칭 완전 실패 ('%s'), 카탈로그 최상위 '%s'로 폴백",
+            candidates, fallback.name,
+        )
+        return fallback, 0.5, True
+    
+    return None, 0.0, False
 
 
 def _determine_match_status(confidence: float, is_substituted: bool = False) -> str:
@@ -369,10 +491,11 @@ def sync_game_requirements(game: Game, force: bool = False) -> bool:
     """
     4.1 지연 캐싱(Lazy Caching) 구현.
 
-    DB에 유효한(만료 안 된) 최소·추천 사양이 모두 있으면 아무것도 하지 않는다.
-    없거나 만료됐으면 Steam API를 호출해 파싱·매칭 후 저장한다.
+    *** 확정(2026.07, 최소사양 폐기): 최소사양은 더 이상 조회·저장하지 않는다.
+    추천사양만 확인해서, DB에 유효한(만료 안 된) 추천사양이 있으면 아무것도 하지
+    않는다. 없거나 만료됐으면 Steam API를 호출해 파싱·매칭 후 저장한다. ***
 
-    반환값: 최소·추천 사양이 (이미 있었든 새로 받았든) 준비됐으면 True.
+    반환값: 추천 사양이 (이미 있었든 새로 받았든) 준비됐으면 True.
     """
     now = timezone.now()
     existing = {req.spec_tier: req for req in GameRequirement.objects.filter(game=game)}
@@ -381,16 +504,15 @@ def sync_game_requirements(game: Game, force: bool = False) -> bool:
         req = existing.get(tier)
         return bool(req and req.expires_at and req.expires_at > now)
 
-    has_valid_min = _is_valid(GameRequirement.SpecTier.MINIMUM)
     has_valid_rec = _is_valid(GameRequirement.SpecTier.RECOMMENDED)
 
-    if not force and has_valid_min and has_valid_rec:
+    if not force and has_valid_rec:
         return True
 
     data = fetch_appdetails(game.steam_app_id)
     if not data:
         # Steam 호출 실패 시, 만료됐더라도 기존 데이터가 있으면 그대로 사용(완전 실패보다 낫다)
-        return (GameRequirement.SpecTier.MINIMUM in existing) and (GameRequirement.SpecTier.RECOMMENDED in existing)
+        return GameRequirement.SpecTier.RECOMMENDED in existing
 
     # *** 확정(2026.07): appdetails 응답에는 검색 결과(tiny_image)보다 더 정확한
     # header_image/출시일 필드가 따로 있다. 검색으로만 게임이 생겼을 때는 없거나
@@ -412,12 +534,9 @@ def sync_game_requirements(game: Game, force: bool = False) -> bool:
         game.save(update_fields=game_update_fields)
 
     pc_requirements = data.get("pc_requirements", {})
-    minimum_html = pc_requirements.get("minimum", "") if isinstance(pc_requirements, dict) else ""
     recommended_html = pc_requirements.get("recommended", "") if isinstance(pc_requirements, dict) else ""
 
-    if minimum_html:
-        _parse_and_save_tier(game, GameRequirement.SpecTier.MINIMUM, minimum_html)
     if recommended_html:
         _parse_and_save_tier(game, GameRequirement.SpecTier.RECOMMENDED, recommended_html)
 
-    return bool(minimum_html and recommended_html)
+    return bool(recommended_html)

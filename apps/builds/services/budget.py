@@ -3,17 +3,29 @@
 근거: 게임기반-PC사양추천-기획서.md 2장 기능6, 5.1~5.3
 관련 요구사항: SFR-006
 
-분기 A(예산 초과): 4.1 금액추가 / 4.2 4단계 타협(최소사양 하한 준수)
+분기 A(예산 초과): 4.1 금액추가 / 4.2 4단계 타협(추천사양 하한 준수)
 분기 B(예산 여유): 5.1 프레임추가 / 5.2 용량업그레이드 / 5.3 게임추가 (반복 가능)
 """
 from dataclasses import dataclass
 from typing import Literal
 
 from apps.parts.models import PartCPU, PartGPU, PartMotherboard, PartRAM, PartStorage, PartCooler, PartCase
-from .track_a import PartCombination
+from .track_a import PartCombination, check_cooler_height, check_radiator, check_ram_cooler_clearance
 
 # 4.2 타협 순서 (APCS 원안 그대로 채택, 확정 — RGB 옵션과 무관하게 이 순서 고정)
+# *** 확정(2026.07, 실사용자 요청): 예전엔 negotiate()가 이 순서대로 4단계를 전부
+# 자동으로 훑었는데, 이제는 사용자가 "이 중 어떤 걸 포기할지" 직접 하나 고를 수도
+# 있게 됐다(stage 인자). NEGOTIATION_ORDER는 stage를 안 넘겼을 때(자동 전체 적용,
+# 기존 동작 그대로 유지) 순서 기준으로 계속 쓰인다. ***
 NEGOTIATION_ORDER = ["감성RGB배제", "핵심부품", "규격다운사이징", "용량하향"]
+
+# 프론트엔드에 "포기할 옵션" 4가지를 보여줄 때 쓰는 사람이 읽을 수 있는 라벨.
+NEGOTIATION_STAGE_LABELS = {
+    "감성RGB배제": "감성/RGB 옵션 포기 (RGB 없는 더 저렴한 쿨러로)",
+    "핵심부품": "핵심 부품 다운그레이드 (추천 사양 하한 안에서 더 저렴한 CPU로)",
+    "규격다운사이징": "규격/사이즈 축소 (더 작은 메인보드, 수랭→공랭 등)",
+    "용량하향": "용량 하향 (추천 사양 하한 안에서 RAM/저장장치 용량 축소)",
+}
 
 FPS_IMPROVEMENT_THRESHOLD_PCT = 10  # 5.1 판단 기준(확정): 10% 미만이면 업그레이드 대신 모니터 교체 권장
 
@@ -30,22 +42,26 @@ def evaluate_budget(total_price_krw: int, budget_krw: int) -> tuple[BudgetStatus
     return "on_budget", 0
 
 
-def check_minimum_spec_floor(minimum_total_price_krw: int, budget_krw: int) -> dict | None:
+def check_recommended_spec_floor(recommended_total_price_krw: int, budget_krw: int) -> dict | None:
     """
-    4.2 타협의 최소사양 하한 제약(확정).
-    최소 요구사양만 충족하는 최저가 조합조차 예산을 초과하면, 타협을 시도하지 않고
-    "최소한 {가격}원의 예산이 필요합니다" 메시지를 즉시 반환한다.
+    4.2 타협의 추천사양 하한 제약(확정, 최소사양 폐기 이후 재정의).
+
+    *** 확정: 기획서가 "최소사양 폐기, 추천사양만 사용"으로 바뀌면서 예산 부족 판단
+    기준도 바뀌었다. 예전엔 "최소 요구사양 기준 최저가 조합"이 예산을 넘을 때만
+    타협 없이 바로 안내했지만, 이제 최소사양 자체를 쓰지 않으므로 "추천사양 기준
+    최저가 조합"이 예산을 넘으면 그 즉시(타협 시도 없이) "최소한 {가격}원의 예산이
+    필요합니다" 메시지를 반환한다 — 추천사양 밑으로는 애초에 타협 대상이 아니다. ***
 
     *** 참고: 이전 버전은 PartCombination 객체를 받아 combo.total_price_krw를 읽었는데,
     호출부에서 저장장치 가격을 더한 최종 총액을 반영하려고 combo.total_price_krw에
     값을 대입하려다 AttributeError가 발생했다(total_price_krw는 계산 전용 property라 대입 불가).
     그래서 아예 가격(int)을 직접 받는 방식으로 바꿨다. ***
     """
-    if minimum_total_price_krw > budget_krw:
+    if recommended_total_price_krw > budget_krw:
         return {
             "status": "budget_insufficient",
-            "message": f"최소한 {minimum_total_price_krw:,}원의 예산이 필요합니다",
-            "minimum_spec_price_krw": minimum_total_price_krw,
+            "message": f"최소한 {recommended_total_price_krw:,}원의 예산이 필요합니다",
+            "recommended_spec_price_krw": recommended_total_price_krw,
         }
     return None
 
@@ -64,19 +80,25 @@ FORM_FACTOR_RANK = {"ATX": 0, "M-ATX": 1, "ITX": 2}  # 숫자가 클수록 작�
 def negotiate(
     combo: PartCombination,
     budget_krw: int,
-    minimum_cpu: PartCPU,
-    minimum_gpu: PartGPU,
+    recommended_cpu: PartCPU,
+    recommended_gpu: PartGPU,
     storage: "PartStorage | None" = None,
     ram_gb_floor: int = 0,
     storage_gb_floor: int = 0,
+    stage: str | None = None,
 ) -> tuple[PartCombination, "PartStorage | None", list[NegotiationStepResult]]:
     """
     4.2: 예산에 맞게 타협한다.
     RGB 옵션과 무관하게 항상 고정 순서(NEGOTIATION_ORDER)로 적용한다(확정).
 
     storage: 저장장치는 PartCombination에 포함돼 있지 않아 별도 인자로 받아 4단계에서 함께 다룬다.
-    ram_gb_floor / storage_gb_floor: 최소사양 하한(보통 Steam 최소 요구사양 기준) — 이 밑으로는
-    RAM/저장장치 용량을 낮추지 않는다.
+    ram_gb_floor / storage_gb_floor: 추천사양 하한(최소사양 폐기 이후 Steam 추천 요구사양 기준) —
+    이 밑으로는 RAM/저장장치 용량을 낮추지 않는다.
+
+    stage: [신설, 2026.07 실사용자 요청] "이 중 어떤 걸 포기할지 사용자가 직접 고른다"는
+    요청으로 추가됐다 — NEGOTIATION_ORDER 중 하나를 지정하면 그 단계만 적용하고 끝낸다
+    (자동으로 다음 단계로 안 넘어감). None이면 예전처럼 4단계를 순서대로 자동 적용한다
+    (기존 동작 그대로 유지 — 하위 호환).
     """
     log: list[NegotiationStepResult] = []
     current = combo
@@ -85,30 +107,44 @@ def negotiate(
     def total_with_storage(c: PartCombination, s) -> int:
         return c.total_price_krw + ((s.price_krw or 0) if s else 0)
 
-    for step in NEGOTIATION_ORDER:
-        status, _ = evaluate_budget(total_with_storage(current, current_storage), budget_krw)
-        if status != "over_budget":
-            break
+    stages_to_try = [stage] if stage is not None else NEGOTIATION_ORDER
+
+    for step in stages_to_try:
+        if stage is None:
+            # 자동 전체 적용 모드일 때만 "이미 예산 안에 들어왔으면 그만 멈춘다"를 적용한다.
+            # 사용자가 특정 단계 하나를 콕 집어 골랐을 때는(stage != None) 예산을 이미
+            # 만족했더라도 "그래도 이 옵션은 포기하고 싶다"는 의도일 수 있으니 그대로 적용한다.
+            status, _ = evaluate_budget(total_with_storage(current, current_storage), budget_krw)
+            if status != "over_budget":
+                break
 
         if step == "감성RGB배제":
-            cheaper_cooler = (
-                PartCooler.objects.filter(
-                    cooling_type=current.cooler.cooling_type, has_rgb=False, price_krw__isnull=False
-                )
-                .exclude(id=current.cooler.id)
-                .order_by("price_krw")
-                .first()
+            # *** 확정(2026.07, 실사용자가 발견한 버그): 예전엔 냉각방식·RGB 여부·가격만
+            # 보고 가장 싼 쿨러를 골랐다 — 케이스와의 물리적 호환성(공랭이면 높이,
+            # 수랭이면 라디에이터 크기)을 전혀 확인 안 해서, 최종 확정된 견적에서
+            # "쿨러 높이: 데이터 없음 ≤ 케이스 최대 160mm"처럼 호환성 검사가 실패하는
+            # (심지어 높이 데이터가 아예 없는 쿨러가 선택되는) 사고가 있었다. 이제
+            # check_cooler_height/check_radiator로 후보를 미리 걸러서, 실제로 이
+            # 케이스에 맞는 것 중 가장 저렴한 것만 고른다. ***
+            cheaper_cooler = next(
+                (
+                    c for c in PartCooler.objects.filter(
+                        cooling_type=current.cooler.cooling_type, has_rgb=False, price_krw__isnull=False,
+                    ).exclude(id=current.cooler.id).order_by("price_krw")
+                    if check_cooler_height(c, current.case) and check_radiator(c, current.case)
+                ),
+                None,
             )
             if cheaper_cooler and (cheaper_cooler.price_krw or 0) < (current.cooler.price_krw or 0):
                 log.append(NegotiationStepResult(step, "cooler", current.cooler.name, cheaper_cooler.name))
                 current = _replace(current, cooler=cheaper_cooler)
 
         elif step == "핵심부품":
-            # 최소사양 하한(minimum_cpu/minimum_gpu의 benchmark_score) 아래로는 내려가지 않는다.
+            # 추천사양 하한(recommended_cpu/recommended_gpu의 benchmark_score) 아래로는 내려가지 않는다.
             cheaper_cpu = (
                 PartCPU.objects.filter(
                     socket=current.motherboard.socket,
-                    benchmark_score__gte=minimum_cpu.benchmark_score,
+                    benchmark_score__gte=recommended_cpu.benchmark_score,
                     price_krw__isnull=False,
                     is_mobile=False,
                 )
@@ -158,16 +194,19 @@ def negotiate(
 
         elif step == "용량하향":
             # 4-1. RAM 용량 하향 (ram_gb_floor 이상 유지, 같은 규격, 더 저렴한 것)
-            cheaper_ram = (
-                PartRAM.objects.filter(
-                    ddr_type=current.ram.ddr_type,
-                    capacity_gb__gte=ram_gb_floor,
-                    capacity_gb__lte=current.ram.capacity_gb,
-                    price_krw__isnull=False,
-                )
-                .exclude(id=current.ram.id)
-                .order_by("price_krw")
-                .first()
+            # *** 확정(2026.07): 위 감성RGB배제 쿨러 교체와 같은 이유로, RAM도 쿨러
+            # 클리어런스(RAM/쿨러 간섭, 조건10)를 확인 안 하고 골랐었다. 같이 고친다. ***
+            cheaper_ram = next(
+                (
+                    r for r in PartRAM.objects.filter(
+                        ddr_type=current.ram.ddr_type,
+                        capacity_gb__gte=ram_gb_floor,
+                        capacity_gb__lte=current.ram.capacity_gb,
+                        price_krw__isnull=False,
+                    ).exclude(id=current.ram.id).order_by("price_krw")
+                    if check_ram_cooler_clearance(r, current.cooler)
+                ),
+                None,
             )
             if cheaper_ram and (cheaper_ram.price_krw or 0) < (current.ram.price_krw or 0):
                 log.append(NegotiationStepResult(step, "ram", current.ram.name, cheaper_ram.name))

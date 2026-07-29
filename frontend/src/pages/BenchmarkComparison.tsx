@@ -57,7 +57,7 @@ export default function BenchmarkComparison() {
   const [selectedPart1, setSelectedPart1] = useState<BenchmarkPart | null>(null)
   const [selectedPart2, setSelectedPart2] = useState<BenchmarkPart | null>(null)
   const [partList, setPartList] = useState<BenchmarkPart[]>([])
-  const [loading, setLoading] = useState(false)
+  const [, setLoading] = useState(false)
   const [comparisonResult, setComparisonResult] = useState<ComparisonResult | null>(null)
   const [detailView, setDetailView] = useState<BenchmarkDetail | null>(null)
   
@@ -121,9 +121,6 @@ export default function BenchmarkComparison() {
     return `${Math.min((value / maxValue) * 100, 100)}%`
   }
 
-  const maxBenchmark = partList.length > 0 
-    ? Math.max(...partList.map(p => p.benchmark_score || 0))
-    : 1
 
   return (
     <div className="page">

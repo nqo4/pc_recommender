@@ -61,6 +61,9 @@ class BuildPartsSerializer(serializers.Serializer):
     motherboard = PartMotherboardSerializer()
     ram = PartRAMSerializer()
     storage = PartStorageSerializer()
+    # [신설, 2026.07] PC 용도별 SSD+HDD 조합 저장 기능 — HDD가 필요 없는 용도(대부분)는
+    # null로 나온다(견적에 HDD를 안 넣었다는 뜻이지 데이터 누락이 아니다).
+    storage_hdd = PartStorageSerializer(required=False, allow_null=True)
     psu = PartPSUSerializer()
     cooler = PartCoolerSerializer()
     case = PartCaseSerializer()

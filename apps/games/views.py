@@ -7,9 +7,8 @@ from rest_framework import generics
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema, OpenApiParameter
-from django.db import IntegrityError
-from .models import Game
-from .serializers import GameSearchResultSerializer
+from .models import Game, UsageProfile
+from .serializers import GameSearchResultSerializer, UsageProfileSerializer
 from .services.elasticsearch_client import search_games
 from apps.builds.services.steam import fetch_steam_search_suggestions
 from apps.builds.services.external import resolve_game_alias, resolve_natural_language_game_query
@@ -29,8 +28,12 @@ class GameSearchView(generics.ListAPIView):
          (a) 수동 별칭 테이블, (b) Gemini 순으로 정식 타이틀을 알아낸 뒤
          그 타이틀로 Steam을 다시 검색한다(자연어 기반 게임 검색).
 
-    로컬 DB에 없던 게임이 검색에서 나오면, 그 자리에서 Game 레코드를 바로
-    생성해둔다(4.1 지연 캐싱과 같은 방식 — 저장 시 시그널이 Elasticsearch 색인도 같이 해준다).
+    로컬 DB에 없던 게임이 검색에 나와도 더 이상 그 자리에서 저장하지 않는다
+    (2026.07 확정, 실사용자 지적) — 예전엔 검색어를 한 글자 칠 때마다 뜨는
+    자동완성 후보까지 전부 DB에 쌓여서, 실제로 고르지도 않은 게임이 테이블에
+    잔뜩 쌓이는 문제가 있었다. 이제 검색 결과는 저장 안 된(unsaved) Game
+    인스턴스로만 만들어서 보여주고, 실제로 "이 게임으로 견적을 만들어줘"라고
+    선택했을 때(BuildCreateView)만 그 시점에 DB에 만든다.
     """
 
     serializer_class = GameSearchResultSerializer
@@ -46,30 +49,20 @@ class GameSearchView(generics.ListAPIView):
             if not app_id or not name:
                 continue
 
-            # *** 동시성 버그 수정 ***
-            # 프론트가 타이핑할 때마다 디바운스 없이 요청을 쏘면, "escape", "escape from",
-            # "escape from t"... 처럼 같은 게임을 가리키는 검색 요청 여러 개가 거의 동시에
-            # 들어올 수 있다. 이때 두 요청이 동시에 같은 steam_app_id로 get_or_create를
-            # 시도하면 하나는 성공하고 하나는 UNIQUE 제약 위반(IntegrityError)으로 500을
-            # 냈다. 이제 그 경우 예외를 잡고 이미 만들어진 레코드를 다시 조회한다.
-            try:
+            # *** 확정(2026.07): DB에 이미 있으면(과거에 실제로 선택돼서 저장된 게임)
+            # 그 실제 레코드를 그대로 쓰고, 없으면 저장하지 않은(unsaved) Game
+            # 인스턴스만 임시로 만들어서 보여준다 — 검색만으로는 DB에 아무것도 안 남는다. ***
+            game = Game.objects.filter(steam_app_id=app_id).first()
+            if game is None:
                 steam_platforms = item.get("platforms", {}) or {}
-                game, _created = Game.objects.get_or_create(
+                game = Game(
                     steam_app_id=app_id,
-                    defaults={
-                        "title": name,
-                        "header_image": item.get("tiny_image", ""),
-                        "platform_windows": bool(steam_platforms.get("windows", True)),
-                        "platform_mac": bool(steam_platforms.get("mac", False)),
-                        "platform_linux": bool(steam_platforms.get("linux", False)),
-                    },
+                    title=name,
+                    header_image=item.get("tiny_image", ""),
+                    platform_windows=bool(steam_platforms.get("windows", True)),
+                    platform_mac=bool(steam_platforms.get("mac", False)),
+                    platform_linux=bool(steam_platforms.get("linux", False)),
                 )
-            except IntegrityError as exc:
-                logger.warning("Game 저장 중 IntegrityError(app_id=%s): %s", app_id, exc)
-                game = Game.objects.filter(steam_app_id=app_id).first()
-                if game is None:
-                    continue
-
             add(game)
 
     def get_queryset(self):
@@ -78,17 +71,19 @@ class GameSearchView(generics.ListAPIView):
             return []
 
         local_matches: list = []
-        seen_ids: set = set()
+        seen_app_ids: set = set()
 
         # *** 중복 버그 수정 ***
         # 이전에는 Steam 쪽(known_app_ids)과 ES/DB 쪽(seen_ids)이 서로 다른 집합으로
         # 중복을 체크해서, Steam이 이미 추가한 게임을 ES/DB가 다시 추가하는 경우가
         # 있었다(프론트 콘솔의 "same key" 경고가 이 증상이었다). 이제 전부 이 _add
         # 하나로만 추가·중복체크한다.
+        # *** 확정(2026.07): 검색 결과가 더 이상 항상 DB에 저장된 게 아니라서(저장
+        # 안 된 Game 인스턴스는 id가 전부 None), id 대신 steam_app_id로 중복을 걸러야 한다. ***
         def _add(game: Game) -> None:
-            if game.id not in seen_ids:
+            if game.steam_app_id not in seen_app_ids:
                 local_matches.append(game)
-                seen_ids.add(game.id)
+                seen_app_ids.add(game.steam_app_id)
 
         # 1. Steam 실시간 검색을 가장 먼저 확보한다(*** 이전 버그: ES/DB를 먼저 채우고
         #    Steam을 맨 나중에 붙이는 순서였는데, 결과를 20개로 자르는 시점에 ES/DB가
@@ -174,3 +169,16 @@ class ImageProxyView(APIView):
             return HttpResponse(status=502)
 
         return HttpResponse(resp.content, content_type=resp.headers.get("Content-Type", "image/jpeg"))
+
+
+class UsageProfileListView(generics.ListAPIView):
+    """
+    GET /api/v1/games/usage-profiles — [v3.0 신설] 기능2/기능5-2
+
+    PC 용도(목적) 5종 목록. 게임명 대신(또는 함께) 선택할 수 있는 입력값을
+    프론트엔드가 체크박스 등으로 보여줄 때 쓴다.
+    """
+
+    queryset = UsageProfile.objects.all()
+    serializer_class = UsageProfileSerializer
+    pagination_class = None

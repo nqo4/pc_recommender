@@ -5,12 +5,12 @@
 }
 
 .navbar {
-  background: linear-gradient(135deg, #16213e 0%, #1a1a2e 100%);
+  background: linear-gradient(135deg, #2a3a5c 0%, #1e2a44 100%);
   padding: 1rem 2rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1px solid #0f3460;
+  border-bottom: 1px solid #4a5a80;
 }
 
 .navbar-brand a {
@@ -26,7 +26,7 @@
 }
 
 .navbar-links a {
-  color: #eee;
+  color: #f5f6fa;
   text-decoration: none;
   padding: 0.5rem 1rem;
   border-radius: 5px;
@@ -34,7 +34,7 @@
 }
 
 .navbar-links a:hover {
-  background-color: #0f3460;
+  background-color: #4a5a80;
 }
 
 .main-content {
@@ -46,10 +46,10 @@
 }
 
 .footer {
-  background: #16213e;
+  background: #2a3a5c;
   padding: 1rem;
   text-align: center;
-  color: #888;
+  color: #b8bfd6;
 }
 
 .footer p {
@@ -68,12 +68,12 @@
 }
 
 .page > p {
-  color: #888;
+  color: #b8bfd6;
   margin-bottom: 2rem;
 }
 
 .build-form {
-  background: #16213e;
+  background: #2a3a5c;
   border-radius: 12px;
   padding: 2rem;
   overflow: visible;
@@ -87,7 +87,7 @@
 .form-group label {
   display: block;
   margin-bottom: 0.5rem;
-  color: #eee;
+  color: #f5f6fa;
   font-weight: bold;
 }
 
@@ -96,11 +96,15 @@
   width: 100%;
   padding: 0.75rem 1rem;
   font-size: 1rem;
-  border: 2px solid #0f3460;
+  border: 2px solid #4a5a80;
   border-radius: 8px;
-  background: #1a1a2e;
-  color: #eee;
+  background: #ffffff;
+  color: #1a1a2e;
   transition: border-color 0.3s;
+}
+
+.form-input::placeholder {
+  color: #6b7280;
 }
 
 .form-input:focus,
@@ -119,11 +123,15 @@
   width: 100%;
   padding: 0.75rem 1rem;
   font-size: 1rem;
-  border: 2px solid #0f3460;
+  border: 2px solid #4a5a80;
   border-radius: 8px;
-  background: #1a1a2e;
-  color: #eee;
+  background: #ffffff;
+  color: #1a1a2e;
   transition: border-color 0.3s;
+}
+
+.game-search-input::placeholder {
+  color: #6b7280;
 }
 
 .game-search-input:focus {
@@ -136,7 +144,7 @@
   top: calc(100% + 8px);
   left: 0;
   right: 0;
-  background: #16213e;
+  background: #2a3a5c;
   border: 2px solid #e94560;
   border-radius: 8px;
   max-height: 400px;
@@ -147,7 +155,7 @@
 
 .search-result-item {
   padding: 1rem;
-  border-bottom: 1px solid #0f3460;
+  border-bottom: 1px solid #4a5a80;
   cursor: pointer;
   transition: background-color 0.2s;
   display: flex;
@@ -160,7 +168,7 @@
 }
 
 .search-result-item:hover {
-  background-color: #0f3460;
+  background-color: #4a5a80;
 }
 
 .game-thumbnail {
@@ -177,7 +185,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #0f3460;
+  background: #4a5a80;
   border-radius: 4px;
   flex-shrink: 0;
   font-size: 2rem;
@@ -198,7 +206,7 @@
 .result-title {
   font-weight: bold;
   font-size: 1rem;
-  color: #eee;
+  color: #f5f6fa;
 }
 
 .db-badge {
@@ -212,12 +220,12 @@
 
 .result-meta {
   font-size: 0.85rem;
-  color: #888;
+  color: #b8bfd6;
 }
 
 .result-platform {
   font-size: 0.85rem;
-  color: #888;
+  color: #b8bfd6;
 }
 
 .selected-games {
@@ -302,7 +310,7 @@
 }
 
 .result-section {
-  background: #16213e;
+  background: #2a3a5c;
   border-radius: 12px;
   padding: 1.5rem;
   margin-bottom: 1rem;
@@ -322,7 +330,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.08);
   padding: 1rem;
   border-radius: 8px;
   margin-bottom: 0.5rem;
@@ -349,7 +357,7 @@
   right: 1rem;
   top: 50%;
   transform: translateY(-50%);
-  color: #888;
+  color: #b8bfd6;
   font-size: 0.9rem;
 }
 
@@ -364,8 +372,8 @@
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 1rem;
-  background: rgba(255, 255, 255, 0.05);
-  border: 2px solid #0f3460;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid #4a5a80;
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.3s;
@@ -390,6 +398,89 @@
   accent-color: #e94560;
 }
 
+/* [v3.0 신설] PC 용도(목적) 체크박스 — radio-label과 같은 톤이지만 다중 선택이라 체크박스 사용 */
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid #4a5a80;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.checkbox-label:hover {
+  border-color: #e94560;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+  accent-color: #e94560;
+}
+
+.checkbox-label.selected {
+  border-color: #e94560;
+  background: rgba(233, 69, 96, 0.1);
+}
+
+.form-hint {
+  color: #b8bfd6;
+  font-size: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+/* [v3.0 신설, SFR-007] 최소 견적 / 예산 내 최대 견적 비교 카드 */
+.quote-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1rem;
+}
+
+.quote-card {
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid #4a5a80;
+  border-radius: 12px;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.quote-card.active {
+  border-color: #4caf50;
+  background: rgba(76, 175, 80, 0.08);
+}
+
+.quote-card-label {
+  font-weight: bold;
+  color: #e94560;
+}
+
+.quote-card-price {
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #4caf50;
+}
+
+.quote-card-parts {
+  font-size: 0.85rem;
+  color: #aaa;
+  line-height: 1.6;
+}
+
+.quote-card-badge {
+  display: inline-block;
+  background: rgba(76, 175, 80, 0.2);
+  color: #4caf50;
+  font-size: 0.75rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 12px;
+  align-self: flex-start;
+}
+
 /* 벤치마크 비교 페이지 스타일 */
 .benchmark-comparison {
   max-width: 1200px;
@@ -407,9 +498,9 @@
   max-width: 200px;
   padding: 1rem;
   font-size: 1.1rem;
-  background: #16213e;
-  color: #eee;
-  border: 2px solid #0f3460;
+  background: #2a3a5c;
+  color: #f5f6fa;
+  border: 2px solid #4a5a80;
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.3s;
@@ -442,9 +533,9 @@
   width: 100%;
   padding: 0.75rem;
   font-size: 1rem;
-  background: #16213e;
-  color: #eee;
-  border: 2px solid #0f3460;
+  background: #2a3a5c;
+  color: #f5f6fa;
+  border: 2px solid #4a5a80;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -477,7 +568,7 @@
 }
 
 .comparison-result {
-  background: #16213e;
+  background: #2a3a5c;
   border-radius: 12px;
   padding: 2rem;
   margin-top: 2rem;
@@ -497,7 +588,7 @@
 }
 
 .part-card {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   padding: 1.5rem;
 }
@@ -505,7 +596,7 @@
 .part-card h3 {
   font-size: 1.1rem;
   margin-bottom: 1rem;
-  color: #eee;
+  color: #f5f6fa;
 }
 
 .part-name {
@@ -516,7 +607,7 @@
 }
 
 .part-manufacturer {
-  color: #888;
+  color: #b8bfd6;
   margin-bottom: 1rem;
 }
 
@@ -529,7 +620,7 @@
 .benchmark-table td {
   padding: 0.75rem;
   text-align: left;
-  border-bottom: 1px solid #0f3460;
+  border-bottom: 1px solid #4a5a80;
 }
 
 .benchmark-table th {
@@ -538,12 +629,12 @@
 }
 
 .benchmark-table td {
-  color: #eee;
+  color: #f5f6fa;
 }
 
 .benchmark-bar {
   height: 8px;
-  background: #0f3460;
+  background: #4a5a80;
   border-radius: 4px;
   overflow: hidden;
   margin-top: 0.5rem;
@@ -572,11 +663,11 @@
 }
 
 .winner-counts {
-  color: #888;
+  color: #b8bfd6;
 }
 
 .detail-view {
-  background: #16213e;
+  background: #2a3a5c;
   border-radius: 12px;
   padding: 2rem;
   margin-top: 2rem;
@@ -595,14 +686,14 @@
 }
 
 .benchmark-item {
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 8px;
   padding: 1.5rem;
 }
 
 .benchmark-item-label {
   font-size: 0.9rem;
-  color: #888;
+  color: #b8bfd6;
   margin-bottom: 0.5rem;
 }
 
@@ -621,9 +712,9 @@
 .view-detail-btn {
   padding: 0.5rem 1rem;
   font-size: 0.9rem;
-  background: #0f3460;
-  color: #eee;
-  border: 2px solid #0f3460;
+  background: #4a5a80;
+  color: #f5f6fa;
+  border: 2px solid #4a5a80;
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.3s;
@@ -638,7 +729,182 @@
 .no-selection {
   text-align: center;
   padding: 3rem;
-  color: #888;
-  background: rgba(255, 255, 255, 0.05);
+  color: #b8bfd6;
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 8px;
+}
+/* [신설] 보유 부품 기반 견적 — 입력 페이지: 카테고리별 텍스트칸 + on/off 토글 */
+.owned-part-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.owned-part-label {
+  width: 90px;
+  flex-shrink: 0;
+  color: #fff;
+  font-weight: bold;
+}
+
+.owned-part-input {
+  flex: 1;
+}
+
+.owned-part-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 좌우로 긴 타원형 on/off 스위치 */
+.toggle-switch {
+  position: relative;
+  width: 56px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: none;
+  cursor: pointer;
+  padding: 0;
+  background: #8a8fa3;
+  transition: background-color 0.2s;
+}
+
+.toggle-switch.on {
+  background: #4caf50;
+}
+
+.toggle-switch.off {
+  background: #b0b3c0;
+}
+
+.toggle-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 0.2s;
+}
+
+.toggle-switch.on .toggle-switch-knob {
+  transform: translateX(28px);
+}
+
+/* [신설] 보유 부품 확인 페이지 전용 — 이 컴포넌트만 쓰는 카드형 배경/테두리.
+   나머지 밝은 색상(카드/입력창/텍스트)은 이제 전체 앱에 공통 적용돼 있다(App.css 상단 참고). */
+.confirm-row {
+  background: #33436a;
+  border: 1px solid #4a5a80;
+}
+
+/* [신설] 보유 부품 기반 견적 — 확인 페이지: v/x 버튼, 재입력 행 */
+.confirm-row {
+  border-radius: 8px;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.confirm-row-main {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.confirm-buttons {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.confirm-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 2px solid #6b7bab;
+  background: #ffffff;
+  color: #1a1a2e;
+  font-weight: bold;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.confirm-btn-v:hover {
+  border-color: #4caf50;
+  background: #e8f7ea;
+  color: #2e7d32;
+}
+
+.confirm-btn-x:hover {
+  border-color: #ff5252;
+  background: #ffecec;
+  color: #c62828;
+}
+
+.confirm-reinput-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.owned-badge {
+  margin-left: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(76, 175, 80, 0.2);
+  color: #7ee08a;
+  font-size: 0.8rem;
+  border: 1px solid #4caf50;
+}
+
+/* [신설] 예산 입력칸 — 콤마 표시 + 10만원 단위 커스텀 증감 버튼 */
+.budget-input-wrapper {
+  position: relative;
+}
+
+.budget-input {
+  padding-right: 2.25rem;
+}
+
+.budget-stepper {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  width: 1.75rem;
+  border-left: 1px solid #4a5a80;
+}
+
+.budget-stepper button {
+  flex: 1;
+  border: none;
+  background: #eef0f6;
+  color: #4a5a80;
+  font-size: 0.55rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.budget-stepper button:first-child {
+  border-top-right-radius: 8px;
+  border-bottom: 1px solid #4a5a80;
+}
+
+.budget-stepper button:last-child {
+  border-bottom-right-radius: 8px;
+}
+
+.budget-stepper button:hover {
+  background: #e0e4f0;
+  color: #e94560;
 }

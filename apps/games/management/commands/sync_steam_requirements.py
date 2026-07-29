@@ -39,16 +39,16 @@ class Command(BaseCommand):
         ok = sync_game_requirements(game, force=options["force"])
 
         if not ok:
-            self.stdout.write(self.style.WARNING("동기화 실패 또는 일부만 완료됨 — 로그를 확인하세요."))
+            self.stdout.write(self.style.WARNING("동기화 실패 또는 일부만 완료됨 - 로그를 확인하세요."))
             return
 
-        for tier in [GameRequirement.SpecTier.MINIMUM, GameRequirement.SpecTier.RECOMMENDED]:
-            req = GameRequirement.objects.filter(game=game, spec_tier=tier).first()
-            if not req:
-                self.stdout.write(self.style.WARNING(f"[{tier}] 데이터 없음"))
-                continue
+        # 최소사양 폐기(2026.07) - 추천사양만 조회·표시한다.
+        req = GameRequirement.objects.filter(game=game, spec_tier=GameRequirement.SpecTier.RECOMMENDED).first()
+        if not req:
+            self.stdout.write(self.style.WARNING("[recommended] 데이터 없음"))
+        else:
             self.stdout.write(
-                f"[{tier}] CPU={req.cpu_text_raw!r} → matched={req.matched_cpu} "
+                f"[recommended] CPU={req.cpu_text_raw!r} → matched={req.matched_cpu} "
                 f"| GPU={req.gpu_text_raw!r} → matched={req.matched_gpu} "
                 f"| RAM={req.ram_gb_required}GB | Storage={req.storage_gb_required}GB "
                 f"| confidence={req.match_confidence} | status={req.match_status}"

@@ -1,5 +1,7 @@
 import { Routes, Route, Link } from 'react-router-dom'
 import BuildCreate from './pages/BuildCreate'
+import OwnedPartsInput from './pages/OwnedPartsInput'
+import OwnedPartsConfirm from './pages/OwnedPartsConfirm'
 import BenchmarkComparison from './pages/BenchmarkComparison'
 import './App.css'
 
@@ -12,6 +14,7 @@ function App() {
         </div>
         <div className="navbar-links">
           <Link to="/">견적 생성</Link>
+          <Link to="/owned-parts">보유 부품 견적</Link>
           <Link to="/benchmark">벤치마크 비교</Link>
           <a href="http://localhost:8000/api/docs/" target="_blank" rel="noopener noreferrer">
             API 문서
@@ -22,6 +25,8 @@ function App() {
       <main className="main-content">
         <Routes>
           <Route path="/" element={<BuildCreate />} />
+          <Route path="/owned-parts" element={<OwnedPartsInput />} />
+          <Route path="/owned-parts/confirm" element={<OwnedPartsConfirm />} />
           <Route path="/benchmark" element={<BenchmarkComparison />} />
         </Routes>
       </main>
