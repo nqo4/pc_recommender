@@ -323,6 +323,9 @@ def _snapshot_to_response(session: BuildSession, snapshot: BuildSnapshot, status
     # [신설, 2026.07] AI 종합 검수 결과도 항상 응답에 포함한다.
     data["ai_review_status"] = snapshot.ai_review_status
     data["ai_review_feedback"] = snapshot.ai_review_feedback or []
+    # [신설, 2026.07 실사용자 요청] 최초 견적/예산 내 최대 견적에서 반필수 이슈가
+    # 자동으로 반영된 내역 — "왜 이 부품이 예상보다 좋은 게 들어있지?"에 대한 투명한 설명.
+    data["ai_auto_applied_changes"] = snapshot.ai_auto_applied_changes or []
     if extra:
         data.update(extra)
     return data
@@ -363,7 +366,7 @@ def _create_snapshot(session, combo: PartCombination, step_type, mark_current=Tr
     return new_snapshot
 
 
-def _find_review_alternative(category: str, direction: str, combo: PartCombination, target_requirements: dict = None):
+def _find_review_alternative(category: str, direction: str, combo: PartCombination, target_requirements: dict = None, storage=None):
     """
     [수정, 2026.07] AI 검수 (review_build_with_gemini) 가 "이 카테고리는 등급을
     올리거나 (upgrade) 낮춰도 (downgrade) 된다"고 판단했을 때, 실제로 호환되는
@@ -379,8 +382,13 @@ def _find_review_alternative(category: str, direction: str, combo: PartCombinati
       * 기타 부품: 지금보다 싸면서 가장 비싼 것 (한 단계만 아래로)
     - 상향평준화 기준: 요구사항을 충족하는 범위 내에서 성능을 우선시 (현재 부품 유지 또는 업그레이드)
     호환성 조건은 카테고리별로 이미 있는 check_* 함수를 그대로 재사용한다.
+
+    *** 확정(2026.07, 실사용자가 발견한 크래시): storage(저장장치)는 PartCombination에
+    포함돼 있지 않다(SSD+HDD 두 슬롯이라 단일 필드로 안 맞음, snapshot.storage로
+    별도 관리됨) — getattr(combo, "storage")를 그대로 하면 AttributeError로
+    죽는다. storage 인자로 따로 받는다. ***
     """
-    current = getattr(combo, category)
+    current = storage if category == "storage" else getattr(combo, category)
     if current is None or current.price_krw is None:
         return None
 
@@ -439,13 +447,17 @@ def _find_review_alternative(category: str, direction: str, combo: PartCombinati
             and check_ram_cooler_clearance(combo.ram, c)
         ]
     elif category == "case":
-        # 동일 case_size 에서만 검색 (동일 규격/종류)
+        # *** 확정(2026.07, 실사용자 환경에서 발견): case_size 필드가 마이그레이션
+        # 이름(0017_partcase_case_size)엔 있는데 실제 PartCase 모델/DB엔 없는
+        # 상태라 AttributeError로 죽었다 — getattr로 방어해서, 필드가 있으면
+        # "동일 크기/종류"로 좁혀 찾고, 없으면 그 조건 없이(폼팩터/길이 조건만으로)
+        # 찾는다. ***
+        case_size_value = getattr(current, "case_size", None)
+        case_filter = dict(supported_form_factors__contains=[combo.motherboard.form_factor], price_krw__isnull=False)
+        if case_size_value:
+            case_filter["case_size"] = case_size_value
         candidates = [
-            c for c in PartCase.objects.filter(
-                case_size=current.case_size,  # ← 동일 크기/종류 (빅타워→빅타워만)
-                supported_form_factors__contains=[combo.motherboard.form_factor],
-                price_krw__isnull=False,
-            ).exclude(id=current.id)
+            c for c in PartCase.objects.filter(**case_filter).exclude(id=current.id)
             if check_gpu_length(combo.gpu, c)
             and check_psu_length(combo.psu, c)
             and check_cooler_height(combo.cooler, c)
@@ -484,22 +496,82 @@ def _run_ai_review(snapshot: BuildSnapshot) -> None:
         "gpu_benchmark_score_required": gpu_score,
     }
 
-    # 각 이슈에 "옵션"(가성비 유지/제안대로 변경) 을 실제 카탈로그 부품으로 채운다.
+    # *** 수정(2026.07): review_build_with_gemini가 "direction" 대신 "excessive"를
+    # 주도록 바뀌었는데(케이스는 성능과 무관해 항상 하향만, 나머지는 기본 상향
+    # 평준화 + 지나치게 과할 때만 하향도 추가), 여기가 갱신이 안 돼서 존재하지
+    # 않는 issue["direction"]을 읽다가 KeyError로 죽고 있었다. 카테고리별 규칙에
+    # 맞춰 upgrade/downgrade 후보를 각각 시도해서 options 딕셔너리로 채운다
+    # (프론트엔드가 issue.options.upgrade / issue.options.downgrade를 읽음). ***
     combo = PartCombination(
         cpu=snapshot.cpu, gpu=snapshot.gpu, motherboard=snapshot.motherboard, ram=snapshot.ram,
         psu=snapshot.psu, cooler=snapshot.cooler, case=snapshot.case,
     )
+    # *** 신설(2026.07, 실사용자 요청): "최초 견적을 그대로 써도 되는가?"에 대한
+    # 답이 항상 "그렇다"이도록, critical(반필수) 이슈는 사용자가 보기 전에 이미
+    # 자동으로 반영한다 — advisory(선택) 이슈만 "성능 우선/가성비 우선" 버튼으로
+    # 남긴다. 최초 견적(INITIAL)과 예산 내 최대 견적(BUDGET_MAX_SELECTED)처럼
+    # 사용자가 아직 직접 손대지 않은 "기준 견적"에만 적용한다 — 업그레이드/타협처럼
+    # 사용자가 이미 능동적으로 선택한 결과까지 마음대로 또 바꾸면 혼란스럽다. ***
+    auto_apply_critical = snapshot.step_type in (
+        BuildSnapshot.StepType.INITIAL, BuildSnapshot.StepType.BUDGET_MAX_SELECTED,
+    )
+    auto_applied_changes = []
+    price_delta = 0
     enriched_issues = []
     for issue in issues:
-        current_part = getattr(combo, issue["category"])
-        alt = _find_review_alternative(issue["category"], issue["direction"], combo, target_requirements)
-        if alt is None:
-            continue  # 실제로 바꿀 만한 대체 부품이 카탈로그에 없으면 이 이슈는 제안하지 않는다
+        category = issue["category"]
+        # *** 확정(2026.07, 실사용자가 발견한 크래시): storage는 PartCombination에
+        # 없다(별도 snapshot.storage로 관리) — getattr(combo, "storage")를 그대로
+        # 하면 AttributeError. storage 카테고리만 snapshot에서 직접 가져온다. ***
+        if category == "storage":
+            current_part = snapshot.storage
+            if current_part is None:
+                continue  # 저장장치 슬롯이 비어있으면(이론상 없어야 하지만) 이슈 자체를 건너뜀
+        else:
+            current_part = getattr(combo, category)
+        excessive = bool(issue.get("excessive"))
+        severity = issue.get("severity", "advisory")
+
+        options = {}
+        upgrade_alt = None
+        if category != "case":
+            upgrade_alt = _find_review_alternative(category, "upgrade", combo, target_requirements, storage=snapshot.storage)
+            if upgrade_alt:
+                options["upgrade"] = {"id": upgrade_alt.id, "name": upgrade_alt.name, "price_krw": upgrade_alt.price_krw}
+        if category == "case" or excessive:
+            downgrade_alt = _find_review_alternative(category, "downgrade", combo, target_requirements, storage=snapshot.storage)
+            if downgrade_alt:
+                options["downgrade"] = {"id": downgrade_alt.id, "name": downgrade_alt.name, "price_krw": downgrade_alt.price_krw}
+
+        if not options:
+            continue  # 실제로 바꿀 만한 대체 부품이 카탈로그에 하나도 없으면 이 이슈는 제안하지 않는다
+
+        if auto_apply_critical and severity == "critical" and upgrade_alt:
+            # 반필수 이슈 — 사용자에게 선택지로 보여주지 않고 바로 반영한다.
+            if category == "storage":
+                snapshot.storage = upgrade_alt
+            else:
+                setattr(snapshot, category, upgrade_alt)
+            price_delta += (upgrade_alt.price_krw or 0) - (current_part.price_krw or 0)
+            auto_applied_changes.append({
+                "category": category, "from": current_part.name, "to": upgrade_alt.name,
+            })
+            continue  # advisory 목록(enriched_issues)에는 안 넣는다 — 이미 해결됐으므로
+
         enriched_issues.append({
-            **issue,
+            "category": category, "excessive": excessive, "severity": severity,
+            "description": issue.get("description", ""),
             "current_part": {"id": current_part.id, "name": current_part.name, "price_krw": current_part.price_krw},
-            "alternative_part": {"id": alt.id, "name": alt.name, "price_krw": alt.price_krw},
+            "options": options,
         })
+
+    if auto_applied_changes:
+        snapshot.total_price_krw = (snapshot.total_price_krw or 0) + price_delta
+        snapshot.ai_auto_applied_changes = auto_applied_changes
+        snapshot.save(update_fields=[
+            "cpu", "gpu", "motherboard", "ram", "psu", "cooler", "case", "storage",
+            "total_price_krw", "ai_auto_applied_changes",
+        ])
 
     snapshot.ai_review_status = (
         BuildSnapshot.AIReviewStatus.HAS_ISSUES if enriched_issues else BuildSnapshot.AIReviewStatus.NO_ISSUES
@@ -1347,14 +1419,12 @@ class BuildFinalizeView(APIView):
 
 class BuildAIReviewApplyView(APIView):
     """
-    POST /api/v1/builds/{id}/ai-review/apply — [수정, 2026.07]
-    AI 종합 검수 (ai_review_feedback) 에서 나온 이슈 중 하나를 사용자가 선택해서
-    적용한다. choice 에 따라:
-    - cost_performance: Gemini 가 제안한 방향 (upgrade/downgrade) 으로 실제 카탈로그
-      대체 부품으로 교체한 새 스냅샷을 만든다.
-    - performance: "성능용 우선" — 현재 부품을 유지하되, Gemini 가 지적한 이슈는
-      성능을 우선시해서 유지하기로 한 것으로 간주해 이슈 목록에서 제거한다.
-    - keep_current: "현 부품 유지" — 현재 부품 그대로 유지하고 이슈 목록에서 제거한다.
+    POST /api/v1/builds/{id}/ai-review/apply — [신설, 2026.07 실사용자 요청]
+    AI 종합 검수(ai_review_feedback)에서 나온 이슈 중 하나를 사용자가 선택해서
+    적용한다. choice="keep"이면 "그대로 유지하기로 확인했다"는 의미로 그 이슈를
+    해결된 것으로 표시만 한다(새 스냅샷 없이 목록에서만 제거). choice가
+    "upgrade"/"downgrade"면 그 이슈의 options에 들어있는 실제 카탈로그 대체
+    부품으로 교체한 새 스냅샷을 만든다.
     """
 
     @extend_schema(request=AIReviewApplyRequestSerializer, responses=BuildResultSerializer)
@@ -1371,27 +1441,28 @@ class BuildAIReviewApplyView(APIView):
         if issue is None:
             raise NotFound({"code": "AI_REVIEW_ISSUE_NOT_FOUND", "message": "해당 항목에 대한 검수 지적이 없습니다."})
 
-        # 성능용 우선 또는 현 부품 유지: 현재 부품 유지, 이슈만 제거
-        if choice in ("performance", "keep_current"):
+        if choice == "keep":
+            # "그대로 유지" 선택 — 현재 스냅샷의 이슈 목록에서 이 항목만 제거해 확인 처리한다.
             remaining = [i for i in feedback if i["category"] != category]
             snapshot.ai_review_feedback = remaining
             snapshot.ai_review_status = (
                 BuildSnapshot.AIReviewStatus.HAS_ISSUES if remaining else BuildSnapshot.AIReviewStatus.NO_ISSUES
             )
             snapshot.save(update_fields=["ai_review_feedback", "ai_review_status"])
-            return _ok(_snapshot_to_response(session, snapshot, "under_budget", {
-                "action_taken": "ai_review_kept",
-                "choice_made": choice,
-            }))
+            return _ok(_snapshot_to_response(session, snapshot, "under_budget", {"action_taken": "ai_review_kept"}))
 
-        # 가성비 우선: Gemini 가 제안한 방향 (upgrade/downgrade) 으로 실제 카탈로그
-        # 대체 부품으로 교체한 새 스냅샷을 만든다.
-        alt_id = issue["alternative_part"]["id"]
+        option = issue.get("options", {}).get(choice)
+        if not option:
+            raise ValidationError({
+                "code": "AI_REVIEW_OPTION_NOT_AVAILABLE",
+                "message": f"이 항목에는 '{choice}' 선택지가 없습니다.",
+            })
+
         alt_model = {
             "cpu": PartCPU, "gpu": PartGPU, "motherboard": PartMotherboard, "ram": PartRAM,
             "storage": PartStorage, "psu": PartPSU, "cooler": PartCooler, "case": PartCase,
         }[category]
-        alt_part = alt_model.objects.filter(id=alt_id).first()
+        alt_part = alt_model.objects.filter(id=option["id"]).first()
         if not alt_part:
             raise NotFound({"code": "PART_NOT_FOUND", "message": "제안된 대체 부품을 더 이상 찾을 수 없습니다."})
 
@@ -1399,19 +1470,26 @@ class BuildAIReviewApplyView(APIView):
             cpu=snapshot.cpu, gpu=snapshot.gpu, motherboard=snapshot.motherboard, ram=snapshot.ram,
             psu=snapshot.psu, cooler=snapshot.cooler, case=snapshot.case,
         )
-        combo_kwargs[category] = alt_part
+        # *** 확정(2026.07, 실사용자가 발견한 크래시): storage는 PartCombination의
+        # 필드가 아니다(SSD+HDD 별도 관리) — combo_kwargs에 넣으면 PartCombination
+        # 생성 시 TypeError. storage 카테고리는 _create_snapshot에 별도 인자로 넘긴다. ***
+        new_storage = snapshot.storage
+        new_storage_hdd = snapshot.storage_hdd
+        if category == "storage":
+            new_storage = alt_part
+        else:
+            combo_kwargs[category] = alt_part
         new_combo = PartCombination(**combo_kwargs)
         new_snapshot = _create_snapshot(
             session, new_combo, BuildSnapshot.StepType.NEGOTIATE,
-            storage=snapshot.storage, storage_hdd=snapshot.storage_hdd,
+            storage=new_storage, storage_hdd=new_storage_hdd,
         )
-        # 방금 반영한 이슈는 새 스냅샷의 검수 결과 (_run_ai_review 가 이미 새로 채움) 에서
+        # 방금 반영한 이슈는 새 스냅샷의 검수 결과(_run_ai_review가 이미 새로 채움)에서
         # 굳이 다시 안 걸러도 된다 — 부품이 실제로 바뀌었으니 재검수 결과를 그대로 신뢰한다.
         status_, diff = evaluate_budget(new_snapshot.total_price_krw, session.budget_krw)
         budget_extra = {"shortfall_krw": diff} if status_ == "over_budget" else {"remaining_budget_krw": diff}
         return _ok(_snapshot_to_response(session, new_snapshot, status_, {
             "action_taken": "ai_review_applied",
-            "choice_made": choice,
             "changed_part": {"category": category, "from": issue["current_part"]["name"], "to": alt_part.name},
             **budget_extra,
         }))

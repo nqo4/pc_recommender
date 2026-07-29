@@ -139,6 +139,17 @@ class PartCPU(PriceSpecMixin):
     # GPU와 같은 이유(노트북 전용 부품 배제)로 CPU에도 추가한다.
     is_mobile = models.BooleanField(default=False, db_index=True)
 
+    # *** 신설(2026.07, 실사용자 제공 OpenDB 연동): 다나와 스크래핑만으로는
+    # L3 캐시·마이크로아키텍처 데이터를 얻을 수 없었다(다나와 목록/상세페이지
+    # 표기에 없거나 일관성이 없음) — 게임별 L3 캐시 민감도 판단(AI 종합 검수)에
+    # 필요해서, 별도 오픈소스 부품 스펙 DB(OpenDB)를 danawa_product_seq 기준으로
+    # 매칭해 채워 넣는다(enrich_cpu_from_opendb 커맨드). 매칭 안 된 CPU는 계속
+    # null로 남는다(다나와 데이터만으로도 견적 생성 자체는 문제없이 동작함 —
+    # 이 필드들은 어디까지나 "있으면 더 좋은" 보강 데이터). ***
+    l3_cache_mb = models.FloatField(null=True, blank=True)
+    microarchitecture = models.CharField(max_length=100, blank=True)
+    opendb_match_confidence = models.CharField(max_length=16, blank=True)  # high/medium/low/none
+
     class Meta:
         db_table = "part_cpu"
         ordering = ["benchmark_score"]
@@ -309,31 +320,16 @@ class PartCooler(PriceSpecMixin):
 
 class PartCase(PriceSpecMixin):
     name = models.CharField(max_length=255)
-    # [신설] PSU 와 마찬가지로 기존엔 케이스에 제조사 필드가 없었다.
+    # [신설] PSU와 마찬가지로 기존엔 케이스에 제조사 필드가 없었다.
     manufacturer = models.CharField(max_length=100, blank=True)
     supported_form_factors = ArrayField(models.CharField(max_length=16))  # 조건 5
     max_gpu_length_mm = models.IntegerField()  # 조건 6
     max_cooler_height_mm = models.IntegerField()  # 조건 7
     max_psu_length_mm = models.IntegerField()  # 조건 8
     supported_radiator_sizes_mm = ArrayField(models.IntegerField(), blank=True, default=list)  # 조건 9
-    placement_tags = ArrayField(models.CharField(max_length=16), blank=True, default=list)  # 기능 5 배치위치
-    has_rgb_panel = models.BooleanField(default=False)  # 기능 5 RGB 옵션
+    placement_tags = ArrayField(models.CharField(max_length=16), blank=True, default=list)  # 기능5 배치위치
+    has_rgb_panel = models.BooleanField(default=False)  # 기능5 RGB 옵션
     noise_level = models.CharField(max_length=16, blank=True)
-
-    # [신설] 다나와 "케이스 크기" 필터 매칭 (빅타워/미들타워/미니타워/풀타워)
-    class CaseSize(models.TextChoices):
-        BIG_TOWER = "big_tower", "빅타워"
-        MIDDLE_TOWER = "middle_tower", "미들타워"
-        MINI_TOWER = "mini_tower", "미니타워"
-        FULL_TOWER = "full_tower", "풀타워"  # 책상 아래 설치 전용
-
-    case_size = models.CharField(
-        max_length=16,
-        choices=CaseSize.choices,
-        db_index=True,
-        blank=True,
-        null=True,
-    )
 
     class Meta:
         db_table = "part_case"

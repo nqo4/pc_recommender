@@ -415,18 +415,18 @@ const handleRevert = async () => {
 }
 
 // [신설] AI 종합 검수 결과에서 사용자가 "제안 적용" 또는 "그대로 유지"를 선택했을 때 호출한다.
-const handleApplyAIReview = async (category: string, apply: boolean) => {
+const handleApplyAIReview = async (category: string, choice: 'upgrade' | 'downgrade' | 'keep') => {
   if (!result?.build_session_id) return
   setAiReviewLoading(category)
   setError(null)
   try {
     const response = await axios.post(
       `${API_BASE}/builds/${result.build_session_id}/ai-review/apply/`,
-      { category, apply }
+      { category, choice }
     )
     if (response.data.success) {
       setResult(response.data.data)
-      setSuccess(apply ? '제안을 적용했습니다.' : '그대로 유지하기로 확인했습니다.')
+      setSuccess(choice === 'keep' ? '그대로 유지하기로 확인했습니다.' : '제안을 적용했습니다.')
     } else {
       const err = response.data.error
       setError(typeof err === 'string' ? err : err?.message || 'AI 검수 반영 실패')
@@ -830,6 +830,24 @@ const handleFinalize = async () => {
           </div>
         )}
 
+        {/* [신설, 2026.07 실사용자 요청] 반필수(critical) 이슈가 자동으로 반영된 내역을
+            투명하게 보여준다 — "왜 이 부품이 예상보다 좋은 게 들어있지?"에 대한 설명. */}
+        {result.ai_auto_applied_changes && result.ai_auto_applied_changes.length > 0 && (
+          <div className="result-section">
+            <p style={{ color: '#4ade80' }}>
+              ✅ 이 견적은 AI 검수를 거쳐 아래 부품이 자동으로 반영된 상태입니다(그대로 사용하셔도 됩니다):
+            </p>
+            <ul className="parts-list">
+              {result.ai_auto_applied_changes.map((change: any) => (
+                <li key={change.category} className="part-item">
+                  <strong>{PART_CATEGORY_LABELS[change.category] || change.category}:</strong>{' '}
+                  {change.from} → {change.to}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* [신설] AI 종합 검수 결과 — 매 견적 생성/업그레이드마다 자동으로 실행된 결과를 보여준다. */}
         {result.ai_review_status === 'not_reviewed' && (
           <div className="result-section">
@@ -844,34 +862,34 @@ const handleFinalize = async () => {
         {result.ai_review_feedback && result.ai_review_feedback.length > 0 && (
           <div className="result-section">
             <h3>🔍 AI 종합 검수</h3>
-            <p className="form-hint">개별 호환성 검사로는 못 잡는 가격 대비 등급 불균형이나 용도에 안 맞는 선택을 짚어봤습니다.</p>
-            {result.ai_review_feedback.map((issue: any) => (
+            <p className="form-hint">이 견적은 이미 구동에 문제없는 상태입니다 — 아래는 더 좋게 만들 수 있는 선택 사항입니다.</p>
+            {result.ai_review_feedback.filter((issue: any) => issue?.options).map((issue: any) => (
               <div key={issue.category} style={{ marginTop: '0.75rem', paddingTop: '0.75rem', borderTop: '1px solid #4a5a80' }}>
                 <p>
                   <strong>{PART_CATEGORY_LABELS[issue.category] || issue.category}</strong>: {issue.description}
                 </p>
-                <p className="form-hint">
-                  현재: {issue.current_part.name} ({issue.current_part.price_krw?.toLocaleString()}원)
-                  {' → '}제안: {issue.alternative_part.name} ({issue.alternative_part.price_krw?.toLocaleString()}원)
-                </p>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <button
-                    type="button"
-                    className="submit-button"
-                    onClick={() => handleApplyAIReview(issue.category, true)}
-                    disabled={aiReviewLoading === issue.category}
-                  >
-                    {issue.direction === 'upgrade' ? '성능 우선(제안 적용)' : '가성비 우선(제안 적용)'}
-                  </button>
-                  <button
-                    type="button"
-                    className="submit-button"
-                    style={{ background: 'transparent' }}
-                    onClick={() => handleApplyAIReview(issue.category, false)}
-                    disabled={aiReviewLoading === issue.category}
-                  >
-                    그대로 유지
-                  </button>
+                <p className="form-hint">현재: {issue.current_part?.name} ({issue.current_part?.price_krw?.toLocaleString()}원)</p>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {issue.options?.upgrade && (
+                    <button
+                      type="button"
+                      className="submit-button"
+                      onClick={() => handleApplyAIReview(issue.category, 'upgrade')}
+                      disabled={aiReviewLoading === issue.category}
+                    >
+                      성능 우선 → {issue.options.upgrade.name} ({issue.options.upgrade.price_krw?.toLocaleString()}원)
+                    </button>
+                  )}
+                  {issue.options?.downgrade && (
+                    <button
+                      type="button"
+                      className="submit-button"
+                      onClick={() => handleApplyAIReview(issue.category, 'downgrade')}
+                      disabled={aiReviewLoading === issue.category}
+                    >
+                      가성비 우선 → {issue.options.downgrade.name} ({issue.options.downgrade.price_krw?.toLocaleString()}원)
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

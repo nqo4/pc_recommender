@@ -8,6 +8,10 @@ django-filter==24.2
 # 기능1: Steam 요구사양 파싱 (실제 사용 중)
 requests==2.32.3           # Steam Store API 호출
 beautifulsoup4==4.12.3     # 기능1: Steam pc_requirements HTML 파싱
+# [신설, 2026.07] refresh_prices_from_mysql 커맨드용 — 실사용자의 별도 크롤러/
+# 스크래퍼(Danawa-Crawler + spec_scraper.py)가 쓰는 로컬 MySQL DB에 직접 붙어서
+# export 파일 단계 없이 가격만 바로 가져온다.
+mysql-connector-python==9.1.0
 rapidfuzz==3.9.4           # 기능1: 벤치마크 모델명 퍼지 매칭
 openpyxl==3.1.5            # 벤치마크 점수 엑셀 파일 임포트용
 elasticsearch==8.15.0       # SIR-001: 게임명 검색(오타 보정/부분일치)

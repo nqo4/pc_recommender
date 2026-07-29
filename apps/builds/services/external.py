@@ -985,17 +985,39 @@ def review_build_with_gemini(parts_dict: dict, games: list, usage_profiles: list
 
     *** 확정: Gemini에게 "실제로 어떤 부품으로 바꿔라"까지는 안 시킨다 — 우리
     카탈로그에 없는 부품을 지어낼 위험(환각)이 있다. Gemini는 "이 카테고리가
-    등급 대비 문제가 있다/없다"는 판단과 방향(upgrade: 지금 게 등급 미달 →
-    올려야 함 / downgrade: 지금 게 과함 → 낮춰도 됨)만 주고, 실제 대체 부품은
-    호출부(apps/builds/views.py)가 카탈로그에서 직접 찾는다. ***
+    등급 대비 문제가 있다/없다"는 판단과 "용도 대비 지나치게 과한지(excessive)"만
+    주고, 실제 대체 부품은 호출부(apps/builds/views.py)가 카탈로그에서 직접 찾는다.
 
-    반환: [{"category": "cooler", "direction": "upgrade", "description": "..."}] 형태,
+    *** 재확정(2026.07, 실사용자 요청): 예전엔 "direction"(upgrade/downgrade) 하나만
+    받아서 옵션을 하나만 보여줬는데, 이제 원칙이 바뀌었다 — 케이스는 성능에
+    영향이 없으니 "가격을 낮추는 옵션"만 의미가 있고(고급 케이스로 올리자는
+    제안은 만들지 않음), 케이스 외 부품은 기본적으로 "상향평준화"(성능 우선)가
+    원칙이고, "용도 대비 지나치게 과한 경우"에만 예외적으로 하향(가성비 우선)
+    옵션도 같이 준다. 그래서 Gemini에게는 "excessive"(지나치게 과한지 여부)만
+    받고, 실제로 몇 개의 선택지를 보여줄지는 호출부가 카테고리별 규칙으로
+    정한다. ***
+
+    *** 신설(2026.07, 실사용자 요청): "severity"(critical/advisory)를 추가로
+    받는다 — critical은 "이 조합을 그대로 쓰면 주요 부품 성능을 실제로 못 뽑아내는"
+    수준(예: 고성능 CPU에 전원부가 부실한 메인보드, TDP를 감당 못 하는 쿨러)이고,
+    advisory는 "더 좋게 만들 수는 있지만 지금 그대로 써도 문제없는" 수준(예: RAM
+    속도가 이상적이진 않지만 구동엔 지장 없음)이다. critical 이슈는 최초 견적
+    생성 단계에서 자동으로 반영되고(사용자가 처음 보는 견적 자체가 이미 그
+    문제를 해결한 상태), advisory 이슈만 "성능 우선/가성비 우선" 선택지로 남는다
+    — "이 견적 그대로 써도 되나?"에 대한 답이 항상 "그렇다"이도록 하기 위함이다.
+
+    반환: [{"category": "cooler", "excessive": false, "severity": "critical", "description": "..."}] 형태,
     또는 실패/문제없음이면 빈 리스트. Gemini 자체가 실패하면 None(호출부가
     "검수 시도는 했으나 실패" 상태로 처리하도록).
     """
     parts_desc = "\n".join(
         f"- {cat}: {part.name if part else '(없음)'}"
         + (f", {part.price_krw:,}원" if part and part.price_krw else "")
+        # *** 신설(2026.07, 실사용자 제공 OpenDB 연동): CPU에 L3 캐시 실측 데이터가
+        # 있으면 같이 알려준다 — "L3 캐시 민감 게임" 판단을 Gemini의 짐작이 아니라
+        # 실제 수치 기반으로 할 수 있게 됐다(enrich_cpu_from_opendb 커맨드로 채워짐,
+        # 매칭 안 된 CPU는 이 정보 없이 이름/가격만으로 판단). ***
+        + (f", L3 캐시 {part.l3_cache_mb}MB" if cat == "cpu" and part and getattr(part, "l3_cache_mb", None) else "")
         for cat, part in parts_dict.items() if cat in _REVIEW_CATEGORIES
     )
     game_titles = ", ".join(g.title for g in games) if games else "(특정 게임 미지정)"
@@ -1008,10 +1030,20 @@ def review_build_with_gemini(parts_dict: dict, games: list, usage_profiles: list
         "쿨러, 메인보드/RAM 등급이 서로 안 맞음, 나머지 부품 대비 필요 이상으로 "
         "비싼 케이스, 특정 게임이 L3 캐시나 코어 수에 민감해서 그 CPU/메인보드 "
         "선택이 아쉬운 경우 등. 명백한 문제만 지적하고, 애매하면 지적하지 마세요.\n\n"
+        "각 지적마다 \"excessive\"(이 부품이 실제 필요한 용도/사양 대비 지나치게 "
+        "과한 상태인가)를 true/false로 표시하세요 — 예를 들어 문서작업용 PC에 "
+        "최상위 CPU를 쓴 경우는 excessive=true, 단순히 등급이 서로 안 맞아서 "
+        "한쪽을 올리면 좋은 경우는 excessive=false입니다.\n\n"
+        "각 지적마다 \"severity\"도 critical 또는 advisory로 표시하세요:\n"
+        "- critical: 이 조합을 그대로 쓰면 주요 부품(CPU/GPU)의 성능을 실제로 "
+        "못 뽑아내거나 안정성에 문제가 생기는 수준(예: 고성능 CPU에 전원부가 "
+        "부실한 보급형 메인보드, CPU 발열을 감당 못 하는 저가 쿨러)\n"
+        "- advisory: 더 좋게 만들 수는 있지만 지금 그대로 써도 구동에는 지장 "
+        "없는 수준(예: RAM 속도가 이상적이진 않음, GPU를 한 단계 더 올리면 좋음)\n\n"
         f"[견적]\n{parts_desc}\n\n[구동 게임] {game_titles}\n[PC 용도] {usage_titles}\n\n"
         "반드시 아래 JSON 형식으로만 답하세요(설명 문장 없이):\n"
         '{"issues": [{"category": "cpu|gpu|motherboard|ram|storage|psu|cooler|case", '
-        '"direction": "upgrade|downgrade", "description": "한국어 한 문장 설명"}]}\n'
+        '"excessive": true|false, "severity": "critical|advisory", "description": "한국어 한 문장 설명"}]}\n'
         "문제가 없으면 issues를 빈 배열로 주세요."
     )
     text = gemini_client.generate(prompt, temperature=0.3, max_output_tokens=800, json_output=True)
@@ -1022,33 +1054,14 @@ def review_build_with_gemini(parts_dict: dict, games: list, usage_profiles: list
         parsed = json.loads(text)
         issues = parsed.get("issues", [])
         return [
-            issue for issue in issues
-            if issue.get("category") in _REVIEW_CATEGORIES and issue.get("direction") in ("upgrade", "downgrade")
+            {**issue, "excessive": bool(issue.get("excessive", False)),
+             "severity": issue.get("severity") if issue.get("severity") in ("critical", "advisory") else "advisory"}
+            for issue in issues
+            if issue.get("category") in _REVIEW_CATEGORIES
         ]
     except (json.JSONDecodeError, AttributeError) as exc:
         logger.warning("Gemini 검수 응답 파싱 실패: %s / 원문: %s", exc, text[:200])
         return None
-
-
-
-    """3.1 ③ 견적 해설 생성 설계를 따른다. (temperature 0.7, 300 tokens, 실패 시 생략)"""
-    parts_desc = ", ".join(
-        f"{key}: {part.name}" for key, part in (parts_dict or {}).items() if part and hasattr(part, "name")
-    )
-    fps_desc = ", ".join(
-        f"{f.get('game')} {f.get('estimated_fps')}fps" for f in (fps_summary or []) if f.get("game")
-    )
-    prompt = (
-        "당신은 초보자에게 PC 견적을 설명하는 어시스턴트입니다. "
-        "아래 견적을 150자 내외로 친근하게 설명하세요.\n\n"
-        f"예산: {budget_krw:,}원\n부품: {parts_desc}\n예상 성능: {fps_desc}"
-    )
-    text = gemini_client.generate(prompt, temperature=0.7, max_output_tokens=300)
-    if text:
-        return text.strip()
-
-    logger.warning("Gemini 견적 해설 생성 실패, 생략(필수 기능이 아니므로 재시도 없이 기본 문구 사용)")
-    return "이 조합은 입력하신 예산과 게임 요구사양을 기준으로 자동 구성된 견적입니다."
 
 
 def generate_build_explanation(parts_dict: dict, budget_krw: int, fps_summary: list[dict]) -> str:
@@ -1626,31 +1639,22 @@ _CASE_FORM_FACTOR_ALIASES = {
     "M-ITX": "ITX", "Mini-ITX": "ITX", "ITX": "ITX", "E-ATX": "E-ATX",
 }
 _CASE_TOWER_SIZE_TOKENS = ("미니타워", "미들타워", "빅타워", "풀타워")
-_CASE_SIZE_MAP = {
-    "미니타워": "mini_tower",
-    "미들타워": "middle_tower",
-    "빅타워": "big_tower",
-    "풀타워": "full_tower",  # 책상 아래 설치 전용
-}
 
 
 def parse_case_spec_tokens(tokens: list[str]) -> dict:
     """
-    *** 검증됨 (2026.07 실측: darkFlash DS900/DPF70, MSI MAG PANO M100R,
+    *** 검증됨(2026.07 실측: darkFlash DS900/DPF70, MSI MAG PANO M100R,
     앱코 U30 마린, DAVEN D7 Mesh, 3RSYS L600 Quiet) ***
-    예: "ATX 케이스|지원보드규격:ATX,M-ATX,M-ITX|VGA 길이:425mm|CPU 쿨러 높이:170mm|
+    예: "ATX 케이스|지원보드규격:ATX,M-ATX,M-ITX|VGA 길이:425mm|CPU쿨러 높이:170mm|
          미들타워|...|파워 장착 길이:260mm|...|LED 색상:ARGB|..."
-    supported_radiator_sizes_mm(조건 9) 은 목록 스펙에 라디에이터 지원 여부가 직접
-    나오지 않아 여기서는 채우지 않는다 (빈 리스트로 남음, NOT NULL 아니라 저장은 됨)
-    — 필요하면 상세페이지나 BuildCores 로 보완할 것.
+    supported_radiator_sizes_mm(조건9)은 목록 스펙에 라디에이터 지원 여부가 직접
+    나오지 않아 여기서는 채우지 않는다(빈 리스트로 남음, NOT NULL 아니라 저장은 됨)
+    — 필요하면 상세페이지나 BuildCores로 보완할 것.
     """
     result: dict = {}
     for token in tokens:
         if ":" not in token:
             if token in _CASE_TOWER_SIZE_TOKENS:
-                # case_size 로 직접 매핑 (다나와 "케이스 크기" 필터 기준)
-                result["case_size"] = _CASE_SIZE_MAP.get(token)
-                # 기존 placement_tags 도 유지 (책상 위/아래 구분 등)
                 result.setdefault("placement_tags", []).append(token)
             continue
         label, _, value = token.partition(":")

@@ -45,21 +45,14 @@ class NegotiateRequestSerializer(serializers.Serializer):
 
 class AIReviewApplyRequestSerializer(serializers.Serializer):
     """
-    [수정, 2026.07] AI 종합 검수 (ai_review_feedback) 의 이슈 중 하나를 사용자가
-    선택해서 적용할 때 쓴다. category 는 어느 부품을 바꿀지, choice 는 세 가지
-    옵션 중 하나를 정한다:
-    - cost_performance: 가성비 우선 (제안된 부품으로 변경)
-    - performance: 성능용 우선 (현재 부품 유지)
-    - keep_current: 현 부품 유지 (변경 없음)
+    [신설, 2026.07] AI 종합 검수(ai_review_feedback)의 이슈 중 하나를 사용자가
+    선택해서 적용할 때 쓴다. choice는 "성능 우선"/"가성비 우선"/"기존 유지" 중
+    하나 — 실제로 어떤 선택지가 존재하는지는 이슈마다 다르다(예: 케이스는
+    downgrade만 있음). issue["options"]에 담긴 실제 카탈로그 대체 부품 id와
+    1:1로 대응한다(upgrade -> options.upgrade, downgrade -> options.downgrade).
     """
     category = serializers.ChoiceField(choices=["cpu", "gpu", "motherboard", "ram", "storage", "psu", "cooler", "case"])
-    choice = serializers.ChoiceField(
-        choices=[
-            ("cost_performance", "가성비 우선 (제안된 부품으로 변경)"),
-            ("performance", "성능용 우선 (현재 부품 유지)"),
-            ("keep_current", "현 부품 유지 (변경 없음)"),
-        ]
-    )
+    choice = serializers.ChoiceField(choices=["upgrade", "downgrade", "keep"])
 
 
 class AddGameRequestSerializer(serializers.Serializer):

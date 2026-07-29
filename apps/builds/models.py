@@ -129,6 +129,10 @@ class BuildSnapshot(models.Model):
         max_length=16, choices=AIReviewStatus.choices, default=AIReviewStatus.NOT_REVIEWED,
     )
     ai_review_feedback = models.JSONField(null=True, blank=True)
+    # [신설, 2026.07 실사용자 요청] 최초 견적/예산 내 최대 견적처럼 사용자가 아직
+    # 손대지 않은 "기준 견적"에서는 반필수(critical) 이슈를 사용자가 보기 전에
+    # 자동으로 반영한다 — 뭐가 왜 자동으로 바뀌었는지 투명하게 보여주기 위한 기록.
+    ai_auto_applied_changes = models.JSONField(default=list, blank=True)
 
     total_price_krw = models.PositiveIntegerField()
     estimated_fps_summary = models.JSONField(null=True, blank=True)  # Gemini FPS 계산 결과 캐시
